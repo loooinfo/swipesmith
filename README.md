@@ -12,7 +12,7 @@
 
 ## 简体中文
 
-> 名字里的 *Swipe* 是手势，*Smith* 是工匠：手势由你定义，而不是被「三指」写死。
+> 名字里的 *Swipe* 是手势，*Smith* 是工匠。
 >
 > **SwipeSmith 是基于 [ThreeFingerMinimize](https://github.com/vivogf/ThreeFingerMinimize)（MIT，作者 vivogf）改编的衍生作品（二开）。** 它不是从零写起的独立实现，也不是 GitHub 上的 fork：上游的 git 提交历史没有保留，但约一半的应用层代码改编自上游。SwipeSmith 在此基础上新增了通用 N 指下滑、单指画圈、⌘Q / ⌘R 动作与 macOS 27 适配。逐文件对照与原始版权声明见 [NOTICE.md](NOTICE.md)。
 
@@ -20,11 +20,16 @@
 
 | 手势 | 动作 | 说明 |
 |---|---|---|
-| 三指下滑 | 最小化当前窗口 | 不切换前台 App；全屏窗口跳过 |
+| 三指下滑 | 最小化当前窗口 | 通过辅助功能接口直接最小化，**不发送 ⌘M**；不切换前台 App；全屏窗口跳过 |
 | 四指下滑 | 退出当前应用（发送 ⌘Q） | 完全退出，不只是关窗口；未保存的文档会弹出应用自带的保存提示 |
 | 单指顺时针画圈（半圈及以上） | 刷新（发送 ⌘R） | 浏览器、Finder 等；抬指时触发，不必画得标准；逆时针已预留 |
 
 所有手势都可以在菜单栏里单独开关，下滑灵敏度可调（低 / 中 / 高）。
+
+**动作是怎么执行的**
+
+- 三指最小化：通过辅助功能接口（Accessibility）把焦点窗口的 `AXMinimized` 设为 `true`，**不模拟 ⌘M 按键**；优先取焦点窗口（`kAXFocusedWindow`），没有则取主窗口（`kAXMainWindow`）；全屏窗口直接跳过，也不切换前台 App。
+- 四指退出 / 画圈刷新：用 `CGEvent` 向前台 App 发送 ⌘Q（虚拟键码 12）/ ⌘R（虚拟键码 15）。
 
 ### 下载与安装
 
@@ -208,7 +213,7 @@ SwipeSmith 与 Apple 无关；macOS、MacBook、Trackpad、Mission Control、App
 
 ## English
 
-> *Swipe* is the gesture, *Smith* is the craftsperson: you define the gestures instead of being locked to "three fingers".
+> *Swipe* is the gesture, *Smith* is the craftsperson.
 >
 > **SwipeSmith is a derivative work (a "second development") based on [ThreeFingerMinimize](https://github.com/vivogf/ThreeFingerMinimize) (MIT, by vivogf).** It is not a from-scratch implementation, nor a GitHub fork: the upstream git history was not carried over, but roughly half of the app-layer code is adapted from upstream. On top of that, SwipeSmith adds generic N-finger swipes, the one-finger circle gesture, ⌘Q / ⌘R actions, and macOS 27 compatibility. See [NOTICE.md](NOTICE.md) for a file-by-file breakdown and the original copyright notice.
 
@@ -216,11 +221,16 @@ SwipeSmith 与 Apple 无关；macOS、MacBook、Trackpad、Mission Control、App
 
 | Gesture | Action | Notes |
 |---|---|---|
-| Three-finger swipe down | Minimize the focused window | Does not switch the frontmost app; full-screen windows are skipped |
+| Three-finger swipe down | Minimize the focused window | Minimizes directly through the Accessibility API — **no ⌘M keystroke**; does not switch the frontmost app; full-screen windows are skipped |
 | Four-finger swipe down | Quit the frontmost app (sends ⌘Q) | Fully quits rather than closing the window; unsaved documents trigger the app's own save prompt |
 | One-finger clockwise circle (half loop or more) | Reload (sends ⌘R) | Browsers, Finder, etc.; fires when you lift your finger and tolerates sloppy circles; counter-clockwise is reserved |
 
 Every gesture can be toggled individually from the menu bar, and swipe sensitivity can be set to low / medium / high.
+
+**How actions are performed**
+
+- Three-finger minimize: sets the focused window's `AXMinimized` to `true` through the Accessibility API — **no ⌘M keystroke is synthesized**. It uses `kAXFocusedWindow`, falling back to `kAXMainWindow`; full-screen windows are skipped, and the frontmost app is not switched.
+- Four-finger quit / circle reload: posts ⌘Q (key code 12) / ⌘R (key code 15) to the frontmost app via `CGEvent`.
 
 ### Download and install
 
