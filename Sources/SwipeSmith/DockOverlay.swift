@@ -1,3 +1,4 @@
+// Portions adapted from ThreeFingerMinimize by vivogf (MIT License) -- see NOTICE.md and LICENSE.
 import AppKit
 
 /// Detects when the Dock is showing a full-screen overlay: Mission Control, App Exposé or

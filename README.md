@@ -13,7 +13,8 @@
 ## 简体中文
 
 > 名字里的 *Swipe* 是手势，*Smith* 是工匠：手势由你定义，而不是被「三指」写死。
-> 本项目是独立实现，不是 fork；部分实现思路来自 [ThreeFingerMinimize](https://github.com/vivogf/ThreeFingerMinimize)，详见 [NOTICE.md](NOTICE.md)。
+>
+> **SwipeSmith 是基于 [ThreeFingerMinimize](https://github.com/vivogf/ThreeFingerMinimize)（MIT，作者 vivogf）改编的衍生作品（二开）。** 它不是从零写起的独立实现，也不是 GitHub 上的 fork：上游的 git 提交历史没有保留，但约一半的应用层代码改编自上游。SwipeSmith 在此基础上新增了通用 N 指下滑、单指画圈、⌘Q / ⌘R 动作与 macOS 27 适配。逐文件对照与原始版权声明见 [NOTICE.md](NOTICE.md)。
 
 ### 手势
 
@@ -181,6 +182,22 @@ docs/feasibility.md         可行性与设计取舍分析
 - [ ] 设置窗口（替代纯菜单）
 - [ ] Developer ID 签名与公证
 
+### 来源与致谢
+
+SwipeSmith 的代码是在 ThreeFingerMinimize v1.0.1（MIT，Copyright (c) 2026 vivogf）基础上改编的**衍生作品**。上游的版权与许可声明原样保留在 [LICENSE](LICENSE) 中，具体到文件的来源对照见 [NOTICE.md](NOTICE.md)：
+
+| 上游文件 | SwipeSmith 对应 | 关系 |
+|---|---|---|
+| `Sources/CMultitouch/CMultitouch.c`、`include/CMultitouch.h` | 同名文件 | **近乎原样沿用**：上游有效代码行全部保留，仅调整注释与少量补充 |
+| `Sources/ThreeFingerMinimize/SwipeDetector.swift` | `Sources/GestureCore/SwipeRecognizer.swift` | **改编**：逐指跟踪、启动窗口、丢指容忍、抬起宽限等规则沿用，泛化为任意手指数 |
+| `Sources/GestureCore/Sensitivity.swift` | 同名文件 | 基本沿用（约八成一致） |
+| `Sources/ThreeFingerMinimize/DockOverlay.swift` | `Sources/SwipeSmith/DockOverlay.swift` | **改编并重写**：保留「Dock 全屏窗口 = 覆盖层」思路，改为 macOS 27 可用的判定 |
+| `Sources/ThreeFingerMinimize/Minimizer.swift` | `Sources/SwipeSmith/Actions.swift` | **改编**：最小化焦点窗口的逻辑沿用，新增 ⌘Q / ⌘R |
+| `Sources/ThreeFingerMinimize/TouchMonitor.swift`、`AppDelegate.swift`、`main.swift`、`Log.swift` | `Sources/SwipeSmith/` 下对应文件 | **改编**：触点线程模型、防双实例、睡眠唤醒重注册、辅助功能轮询、菜单栏与日志 |
+| `Package.swift`、`build.sh`、`Resources/Info.plist` | 同名文件 | 在上游工程配置基础上改编 |
+
+完全由 SwipeSmith 新增的部分：单指画圈识别器（`CircleRecognizer.swift`）、对四指下滑的支持、⌘Q / ⌘R 动作、系统手势冲突检测、29 个单元测试、图标绘制脚本、双语文档。
+
 ### 许可
 
 [MIT License](LICENSE)。版权与来源见 [NOTICE.md](NOTICE.md)。
@@ -192,7 +209,8 @@ SwipeSmith 与 Apple 无关；macOS、MacBook、Trackpad、Mission Control、App
 ## English
 
 > *Swipe* is the gesture, *Smith* is the craftsperson: you define the gestures instead of being locked to "three fingers".
-> This is an independent implementation, not a fork. Some ideas and parts are adapted from [ThreeFingerMinimize](https://github.com/vivogf/ThreeFingerMinimize); see [NOTICE.md](NOTICE.md).
+>
+> **SwipeSmith is a derivative work (a "second development") based on [ThreeFingerMinimize](https://github.com/vivogf/ThreeFingerMinimize) (MIT, by vivogf).** It is not a from-scratch implementation, nor a GitHub fork: the upstream git history was not carried over, but roughly half of the app-layer code is adapted from upstream. On top of that, SwipeSmith adds generic N-finger swipes, the one-finger circle gesture, ⌘Q / ⌘R actions, and macOS 27 compatibility. See [NOTICE.md](NOTICE.md) for a file-by-file breakdown and the original copyright notice.
 
 ### Gestures
 
@@ -359,6 +377,22 @@ docs/feasibility.md         Feasibility and design trade-offs (Chinese)
 - [ ] Verify overlay gating with Mission Control actually open
 - [ ] Settings window (replacing the menu-only UI)
 - [ ] Developer ID signing and notarization
+
+### Attribution
+
+SwipeSmith's code is a **derivative work** adapted from ThreeFingerMinimize v1.0.1 (MIT, Copyright (c) 2026 vivogf). The upstream copyright and permission notice are retained verbatim in [LICENSE](LICENSE); see [NOTICE.md](NOTICE.md) for the file-by-file mapping:
+
+| Upstream file | SwipeSmith counterpart | Relationship |
+|---|---|---|
+| `Sources/CMultitouch/CMultitouch.c`, `include/CMultitouch.h` | same names | **Carried over almost verbatim**: every upstream code line is preserved; only comments and small additions differ |
+| `Sources/ThreeFingerMinimize/SwipeDetector.swift` | `Sources/GestureCore/SwipeRecognizer.swift` | **Adapted**: per-finger tracking, start window, dropped-finger tolerance and lift grace follow upstream, generalized to any finger count |
+| `Sources/GestureCore/Sensitivity.swift` | same name | Basically carried over (~80% identical) |
+| `Sources/ThreeFingerMinimize/DockOverlay.swift` | `Sources/SwipeSmith/DockOverlay.swift` | **Adapted and rewritten**: keeps the "full-screen Dock window = overlay" idea, with a macOS 27-safe test |
+| `Sources/ThreeFingerMinimize/Minimizer.swift` | `Sources/SwipeSmith/Actions.swift` | **Adapted**: focused-window minimize logic kept, ⌘Q / ⌘R added |
+| `Sources/ThreeFingerMinimize/TouchMonitor.swift`, `AppDelegate.swift`, `main.swift`, `Log.swift` | matching files in `Sources/SwipeSmith/` | **Adapted**: touch thread model, single-instance guard, re-registration after sleep, Accessibility polling, menu bar and logging |
+| `Package.swift`, `build.sh`, `Resources/Info.plist` | same names | Adapted from the upstream project setup |
+
+Entirely new in SwipeSmith: the one-finger circle recognizer (`CircleRecognizer.swift`), four-finger swipe support, ⌘Q / ⌘R actions, system gesture conflict detection, 29 unit tests, the icon generator script, and the bilingual docs.
 
 ### License
 

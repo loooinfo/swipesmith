@@ -6,6 +6,7 @@
 - `CircleRecognizer.Event` 改为 `.fired(Direction)`，并记录 `lastSweepDegrees` 供调试日志使用
 - 半圈阈值微调为 155°，兼容部分圆弧拟合圆心轻微偏移
 - 新增顺/逆时针方向测试，共 29 个单元测试
+- 文档：README 改为中英文对照；明确标注 SwipeSmith 为基于 ThreeFingerMinimize 的衍生作品，NOTICE.md 增加逐文件来源对照与 MIT 合规说明，改编文件补充版权头注释
 
 ## 0.1.1 — 2026-12-30
 

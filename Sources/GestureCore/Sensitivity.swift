@@ -1,3 +1,5 @@
+// Portions adapted from ThreeFingerMinimize by vivogf (MIT License):
+// https://github.com/vivogf/ThreeFingerMinimize -- see NOTICE.md and LICENSE.
 /// How far fingers must travel before a downward swipe is recognized.
 public enum SwipeSensitivity: String, CaseIterable {
     case low

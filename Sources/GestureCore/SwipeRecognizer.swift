@@ -1,3 +1,4 @@
+// Portions adapted from ThreeFingerMinimize by vivogf (MIT License) -- see NOTICE.md and LICENSE.
 /// Recognizes a downward swipe that starts with exactly `fingerCount` fingers.
 ///
 /// The state machine follows each finger by its identifier: the trackpad often fails to report

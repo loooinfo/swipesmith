@@ -1,3 +1,4 @@
+// Portions adapted from ThreeFingerMinimize by vivogf (MIT License) -- see NOTICE.md and LICENSE.
 import AppKit
 import ApplicationServices
 import CoreGraphics

@@ -1,3 +1,5 @@
+// Portions adapted from ThreeFingerMinimize by vivogf (MIT License):
+// https://github.com/vivogf/ThreeFingerMinimize -- see NOTICE.md and LICENSE.
 import Foundation
 
 /// Optional debug log, enabled with `--debug` or `defaults write com.cuizhe.swipesmith debug -bool true`.

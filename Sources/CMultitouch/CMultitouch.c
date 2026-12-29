@@ -1,6 +1,6 @@
 // Thin loader for the private MultitouchSupport framework.
-// Adapted from ThreeFingerMinimize by vivogf (MIT License):
-// https://github.com/vivogf/ThreeFingerMinimize
+// Adapted from ThreeFingerMinimize by vivogf (MIT License), Copyright (c) 2026 vivogf:
+// https://github.com/vivogf/ThreeFingerMinimize -- see NOTICE.md and LICENSE.
 #include "CMultitouch.h"
 #include <CoreFoundation/CoreFoundation.h>
 #include <dlfcn.h>
