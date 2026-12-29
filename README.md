@@ -1,0 +1,367 @@
+# SwipeSmith
+
+<img src="Resources/AppIcon-1024.png" width="128" alt="SwipeSmith icon">
+
+**macOS 触控板手势工作台** —— 不靠功能键、不记快捷键，直接在触控板上滑动、画圈完成常用操作。
+
+**A trackpad gesture workbench for macOS** — skip the function keys and shortcut mnemonics; swipe or circle right on the trackpad to do the everyday stuff.
+
+[简体中文](#简体中文) · [English](#english)
+
+---
+
+## 简体中文
+
+> 名字里的 *Swipe* 是手势，*Smith* 是工匠：手势由你定义，而不是被「三指」写死。
+> 本项目是独立实现，不是 fork；部分实现思路来自 [ThreeFingerMinimize](https://github.com/vivogf/ThreeFingerMinimize)，详见 [NOTICE.md](NOTICE.md)。
+
+### 手势
+
+| 手势 | 动作 | 说明 |
+|---|---|---|
+| 三指下滑 | 最小化当前窗口 | 不切换前台 App；全屏窗口跳过 |
+| 四指下滑 | 退出当前应用（发送 ⌘Q） | 完全退出，不只是关窗口；未保存的文档会弹出应用自带的保存提示 |
+| 单指顺时针画圈（半圈及以上） | 刷新（发送 ⌘R） | 浏览器、Finder 等；抬指时触发，不必画得标准；逆时针已预留 |
+
+所有手势都可以在菜单栏里单独开关，下滑灵敏度可调（低 / 中 / 高）。
+
+### 下载与安装
+
+从 [Releases](https://github.com/loooinfo/swipesmith/releases/latest) 下载 `SwipeSmith.zip`，解压后把 `SwipeSmith.app` 拖入 `/Applications`。
+
+应用是 **ad-hoc 签名**（没有 Apple 开发者证书），从网络下载后首次打开可能被 Gatekeeper 拦截，任选其一：
+
+- 在「应用程序」里**右键 → 打开**，再点「打开」；
+- 或到「系统设置 → 隐私与安全性」底部点「仍要打开」；
+- 或在终端执行：`xattr -dr com.apple.quarantine /Applications/SwipeSmith.app`。
+
+首次运行会请求「辅助功能」权限（系统设置 → 隐私与安全性 → 辅助功能），打开 **SwipeSmith** 的开关即可；应用没有 Dock 图标，常驻菜单栏。
+
+> 由于是 ad-hoc 签名，**重新编译/更新应用后 macOS 可能会重置辅助功能授权**，需要再到设置里打开一次。
+
+### 环境要求
+
+- macOS 13 及以上（已在 macOS 27.3.1 上实测适配）
+- 内建触控板或 Magic Trackpad
+- 从源码构建需要 Swift 6 工具链（Command Line Tools 即可；`--release` 通用二进制需要完整 Xcode）
+
+### 构建与运行
+
+```sh
+# 编译并打包 build/SwipeSmith.app
+./build.sh
+
+# 编译并复制到 /Applications（不可写时回退到 ~/Applications）
+./build.sh --install
+
+# 编译 Apple Silicon + Intel 通用二进制，并生成 build/SwipeSmith.zip
+./build.sh --release
+
+# 运行测试（29 个手势识别用例）
+swift test
+
+# 直接运行编译产物
+.build/release/SwipeSmith
+```
+
+若构建环境限制了 SwiftPM 自带的沙箱，可加 `SWIPESMITH_NO_SWIFTPM_SANDBOX=1`。
+
+### ⚠️ 先看：系统手势冲突
+
+macOS 默认也把垂直滑动留给了 Mission Control / App Exposé，这和本应用的三指 / 四指下滑处在同一方向，系统可能先抢占。请到：
+
+**系统设置 → 触控板 → 更多手势**
+
+- **App Exposé**：改为「关闭」
+- **Mission Control**：可保留，但请选「四指向上轻扫」（本应用只监听向下滑，方向不冲突）
+- **在页面之间轻扫**（左右横向）不用动
+
+菜单栏里会实时检测冲突并给出提示（「系统手势冲突检查…」）。若冲突存在，表现可能是手势不生效，或系统界面和应用动作同时触发。
+
+### 关于 macOS 27 的适配
+
+macOS 27 的 Dock 会常驻一个铺满屏幕的空窗口（layer 20、名字 `Dock`、内存约 2.4 KB）。原版 ThreeFingerMinimize 用「Dock 拥有全屏窗口」判断 Mission Control / App Exposé 是否打开，在 macOS 27 上这个条件永远为真，导致所有手势被拦截。
+
+SwipeSmith 的判断改为：
+
+- 忽略内存占用低于 64 KB 的全屏 Dock 窗口（即那个空容器）；
+- 出现多个全屏 Dock 窗口，或某个全屏 Dock 窗口真正带内容（≥ 64 KB）时，才认为有覆盖层打开。
+
+`--diagnose` 可看到 `dock overlay open: false [1710x1107@0,0/mem2448]`。细节见 [docs/feasibility.md](docs/feasibility.md)。
+
+### 手势识别原理（防误触）
+
+**下滑（`SwipeRecognizer`，通用任意手指数）**
+
+- 从第一根手指落下到全部抬起算一次手势；恰好 N 指且在 0.3 秒内落齐才开始跟踪，否则整次手势作废；
+- 过程中逐指跟踪，允许快速滑动时偶尔丢 1 指，但不允许出现第 N+1 指（所以四指滑完逐根抬起不会误触发三指手势）；
+- 每根手指都要贡献足够的位移（防止旁边搭着一根不动的手指）；
+- 垂直位移需超过水平位移 1.5 倍，且达到阈值（默认触控板高度的 12%）才触发；一次手势只触发一次。
+
+**画圈 / 半圈（`CircleRecognizer`）**
+
+- 单指轨迹做最小二乘圆拟合（对不闭合的弧段同样准确），在抬指时判定；
+- 拟合半径在触控板尺寸的 4%–25%；
+- 径向误差（RMS / 拟合半径）≤ 42%，允许手画的椭圆与抖动；
+- 绕拟合圆心扫过 ≥ 155°（半圈即可），同向角位移占比 ≥ 70%（排除来回擦）；
+- **方向**：顺时针触发刷新；逆时针仍会被识别并写入 debug 日志，但暂不绑定动作，留给后续快捷键；
+- 终点到起点距离 ≤ 拟合半径的 2.2 倍（刚好半圈时两端相距约一个直径）；
+- 时长 0.15–1.2 秒；
+- 中途出现第二指、按下鼠标/触控板点击拖动、换手指、超过 1.2 秒都会取消本次画圈，直到所有手指抬起；
+- 在手指抬起时触发动作。
+
+### 配置
+
+通过 `defaults` 读写（域 `com.cuizhe.swipesmith`）：
+
+| 键 | 默认 | 含义 |
+|---|---|---|
+| `enabled` | `true` | 总开关 |
+| `minimize3` | `true` | 三指下滑最小化 |
+| `quit4` | `true` | 四指下滑退出应用 |
+| `refreshCircle` | `true` | 单指顺时针画圈刷新 |
+| `sensitivity` | `medium` | 下滑灵敏度：`low` / `medium` / `high` |
+| `debug` | `false` | 写调试日志到 `~/Library/Logs/SwipeSmith.log` |
+
+```sh
+defaults write com.cuizhe.swipesmith debug -bool true
+defaults write com.cuizhe.swipesmith sensitivity -string high
+```
+
+### 诊断与调试
+
+```sh
+/Applications/SwipeSmith.app/Contents/MacOS/SwipeSmith --diagnose
+```
+
+会打印辅助功能授权状态、识别到的触控板数量、Dock 覆盖层状态、系统手势开关和当前配置。
+
+### 项目结构
+
+```
+Sources/
+  CMultitouch/      MultitouchSupport 私有框架的 C 桥接（MTTouch 布局 + 动态加载）
+  GestureCore/      纯 Swift 手势识别（无 AppKit 依赖，可单测）
+    SwipeRecognizer.swift   通用 N 指下滑识别
+    CircleRecognizer.swift  单指画圈识别
+    Sensitivity.swift       灵敏度
+    TouchPoint.swift        触点模型
+  SwipeSmith/       菜单栏应用
+    main.swift              入口与 --diagnose
+    AppDelegate.swift       菜单栏界面、偏好、权限
+    TouchMonitor.swift      触点线程、识别器调度、覆盖层门控
+    DockOverlay.swift       Dock 全屏覆盖层判断（含 macOS 27 修复）
+    SystemGestures.swift    系统手势冲突检测
+    Actions.swift           最小化 / ⌘Q / ⌘R
+    Log.swift               调试日志
+Tests/GestureCoreTests/     29 个单元测试
+Resources/
+  Info.plist
+  AppIcon.icns              应用图标（由 scripts/make_icon.swift 生成）
+  AppIcon-1024.png          图标源图
+scripts/make_icon.swift     用 CoreGraphics 绘制图标
+build.sh
+docs/feasibility.md         可行性与设计取舍分析
+```
+
+### 已知限制
+
+- 使用私有 `MultitouchSupport` 框架与辅助功能权限，**不能上架 Mac App Store**，未来 macOS 更新可能改 ABI。
+- ad-hoc 签名：每次重新安装/更新后，macOS 可能清掉辅助功能授权，需要重新勾选。
+- 画圈时鼠标指针会跟着画（因为用的是真实单指轨迹）；动作在抬指时生效。
+- 单指画圈与「点击拖动」已隔离，但若你在桌面/ Finder 上习惯用单指快速绕圈移动窗口或摆弄指针，理论上仍可能误触，可在菜单里关掉该手势。
+- ⌘Q 会直接退出应用：浏览器、聊天软件会立刻退，文档类应用通常会先弹保存提示。不想要就在菜单里关掉四指手势。
+
+### 路线图
+
+- [ ] 手势与动作可自定义（不局限于内置三组）
+- [ ] 画圈半径/扫掠角等参数在菜单里可调
+- [ ] 四指退出增加可选的短暂延迟 / 白名单
+- [ ] 实机验证 Mission Control 打开时覆盖层判断
+- [ ] 设置窗口（替代纯菜单）
+- [ ] Developer ID 签名与公证
+
+### 许可
+
+[MIT License](LICENSE)。版权与来源见 [NOTICE.md](NOTICE.md)。
+
+SwipeSmith 与 Apple 无关；macOS、MacBook、Trackpad、Mission Control、App Exposé 为 Apple Inc. 商标。
+
+---
+
+## English
+
+> *Swipe* is the gesture, *Smith* is the craftsperson: you define the gestures instead of being locked to "three fingers".
+> This is an independent implementation, not a fork. Some ideas and parts are adapted from [ThreeFingerMinimize](https://github.com/vivogf/ThreeFingerMinimize); see [NOTICE.md](NOTICE.md).
+
+### Gestures
+
+| Gesture | Action | Notes |
+|---|---|---|
+| Three-finger swipe down | Minimize the focused window | Does not switch the frontmost app; full-screen windows are skipped |
+| Four-finger swipe down | Quit the frontmost app (sends ⌘Q) | Fully quits rather than closing the window; unsaved documents trigger the app's own save prompt |
+| One-finger clockwise circle (half loop or more) | Reload (sends ⌘R) | Browsers, Finder, etc.; fires when you lift your finger and tolerates sloppy circles; counter-clockwise is reserved |
+
+Every gesture can be toggled individually from the menu bar, and swipe sensitivity can be set to low / medium / high.
+
+### Download and install
+
+Download `SwipeSmith.zip` from [Releases](https://github.com/loooinfo/swipesmith/releases/latest), unzip it, and drag `SwipeSmith.app` into `/Applications`.
+
+The app is **ad-hoc signed** (no Apple Developer certificate), so Gatekeeper may block the first launch after downloading. Pick any of these:
+
+- Right-click `SwipeSmith` in Applications, choose **Open**, then confirm **Open**;
+- Or go to **System Settings → Privacy & Security** and click **Open Anyway** at the bottom;
+- Or run in Terminal: `xattr -dr com.apple.quarantine /Applications/SwipeSmith.app`.
+
+On first launch it asks for **Accessibility** permission (**System Settings → Privacy & Security → Accessibility**); switch **SwipeSmith** on. The app has no Dock icon and lives in the menu bar.
+
+> Because of ad-hoc signing, **macOS may reset Accessibility permission after rebuilding/updating the app**; you will need to re-enable it in Settings.
+
+### Requirements
+
+- macOS 13 or later (tested and adapted on macOS 27.3.1)
+- Built-in trackpad or Magic Trackpad
+- Building from source needs a Swift 6 toolchain (Command Line Tools is enough; `--release` universal builds need full Xcode)
+
+### Build and run
+
+```sh
+# Build and assemble build/SwipeSmith.app
+./build.sh
+
+# Build and copy to /Applications (falls back to ~/Applications if not writable)
+./build.sh --install
+
+# Build a universal Apple Silicon + Intel binary and create build/SwipeSmith.zip
+./build.sh --release
+
+# Run the tests (29 gesture-recognition cases)
+swift test
+
+# Run the built binary directly
+.build/release/SwipeSmith
+```
+
+If SwiftPM's own sandbox is restricted in your build environment, set `SWIPESMITH_NO_SWIFTPM_SANDBOX=1`.
+
+### ⚠️ Read this first: system gesture conflicts
+
+By default macOS also assigns vertical swipes to Mission Control / App Exposé, which overlaps the three- and four-finger downward swipes used here, so the system may win. Go to:
+
+**System Settings → Trackpad → More Gestures**
+
+- **App Exposé**: set to **Off**
+- **Mission Control**: may stay on, but choose **Swipe Up with Four Fingers** (the app only listens for downward swipes, so the directions no longer clash)
+- **Swipe between pages** (horizontal): leave as is
+
+The menu bar checks for conflicts in real time and shows a warning ("系统手势冲突检查…"). With a conflict present, gestures may either not fire or trigger alongside the system UI.
+
+### macOS 27 compatibility
+
+On macOS 27, Dock keeps a permanent full-screen empty window (layer 20, named `Dock`, using roughly 2.4 KB of memory). The original ThreeFingerMinimize treated "Dock owns a full-screen window" as "Mission Control / App Exposé is open"; on macOS 27 that is always true, so every gesture was blocked.
+
+SwipeSmith's check is now:
+
+- Ignore full-screen Dock windows whose memory footprint is below 64 KB (that empty container);
+- Only treat an overlay as open when multiple full-screen Dock windows exist, or one of them actually carries content (≥ 64 KB).
+
+`--diagnose` reports `dock overlay open: false [1710x1107@0,0/mem2448]`. See [docs/feasibility.md](docs/feasibility.md) (Chinese) for details.
+
+### How recognition avoids false positives
+
+**Swipes (`SwipeRecognizer`, any finger count)**
+
+- A gesture spans from the first finger down to the last finger up; tracking starts only with exactly N fingers landing within 0.3 s, otherwise the whole gesture is discarded;
+- Fingers are tracked individually; a single dropped finger during a fast swipe is tolerated, but an (N+1)th finger invalidates the gesture (so lifting a four-finger swipe one finger at a time never triggers the three-finger gesture);
+- Every finger must contribute enough travel (a resting thumb alongside does not count);
+- Vertical travel must exceed horizontal travel by 1.5× and reach the threshold (default 12% of trackpad height); each gesture fires once.
+
+**Circles / half loops (`CircleRecognizer`)**
+
+- The one-finger trace is fitted with a least-squares circle (accurate for open arcs too) and evaluated on finger lift;
+- Fitted radius within 4%–25% of the trackpad size;
+- Radial error (RMS / fitted radius) ≤ 42%, tolerating hand-drawn ellipses and jitter;
+- Sweeps ≥ 155° around the fitted centre (half a loop is enough), with ≥ 70% of angular travel in one direction (rejects back-and-forth rubbing);
+- **Direction**: clockwise fires reload; counter-clockwise is still recognized and logged in debug mode but not bound to any action yet, reserved for a future shortcut;
+- Endpoint gap ≤ 2.2× the fitted radius (a true half loop ends about one diameter apart);
+- Duration between 0.15 s and 1.2 s;
+- A second finger, a mouse/trackpad click-drag, a finger swap, or exceeding 1.2 s cancels the circle until all fingers lift;
+- The action fires when the finger lifts.
+
+### Configuration
+
+Read and written via `defaults` (domain `com.cuizhe.swipesmith`):
+
+| Key | Default | Meaning |
+|---|---|---|
+| `enabled` | `true` | Master switch |
+| `minimize3` | `true` | Three-finger swipe down minimizes |
+| `quit4` | `true` | Four-finger swipe down quits the app |
+| `refreshCircle` | `true` | One-finger clockwise circle reloads |
+| `sensitivity` | `medium` | Swipe sensitivity: `low` / `medium` / `high` |
+| `debug` | `false` | Write debug log to `~/Library/Logs/SwipeSmith.log` |
+
+```sh
+defaults write com.cuizhe.swipesmith debug -bool true
+defaults write com.cuizhe.swipesmith sensitivity -string high
+```
+
+### Diagnostics and debugging
+
+```sh
+/Applications/SwipeSmith.app/Contents/MacOS/SwipeSmith --diagnose
+```
+
+Prints Accessibility trust status, detected trackpads, Dock overlay state, system gesture switches, and the current configuration.
+
+### Project layout
+
+```
+Sources/
+  CMultitouch/      C bridge to the private MultitouchSupport framework (MTTouch layout + dynamic loading)
+  GestureCore/      Pure Swift gesture recognition (no AppKit, unit-testable)
+    SwipeRecognizer.swift   Generic N-finger swipe down
+    CircleRecognizer.swift  One-finger circle / half loop
+    Sensitivity.swift       Sensitivity levels
+    TouchPoint.swift        Touch model
+  SwipeSmith/       Menu bar app
+    main.swift              Entry point and --diagnose
+    AppDelegate.swift       Menu bar UI, preferences, permissions
+    TouchMonitor.swift      Touch thread, recognizer dispatch, overlay gating
+    DockOverlay.swift       Dock full-screen overlay detection (with the macOS 27 fix)
+    SystemGestures.swift    System gesture conflict detection
+    Actions.swift           Minimize / ⌘Q / ⌘R
+    Log.swift               Debug logging
+Tests/GestureCoreTests/     29 unit tests
+Resources/
+  Info.plist
+  AppIcon.icns              App icon (generated by scripts/make_icon.swift)
+  AppIcon-1024.png          Icon source
+scripts/make_icon.swift     Draws the icon with CoreGraphics
+build.sh
+docs/feasibility.md         Feasibility and design trade-offs (Chinese)
+```
+
+### Known limitations
+
+- Relies on the private `MultitouchSupport` framework and Accessibility permission, so it **cannot ship on the Mac App Store**, and future macOS updates may change the ABI.
+- Ad-hoc signing: after reinstalling/updating, macOS may clear the Accessibility grant and you must re-enable it.
+- While circling, the pointer follows your finger (the app uses the real one-finger trace); the action fires on lift.
+- One-finger circles are isolated from click-drags, but if you habitually spin one finger on the desktop/Finder to move windows or play with the pointer, a false positive is still theoretically possible; turn the gesture off in the menu if so.
+- ⌘Q quits the app immediately: browsers and chat apps exit at once, while document apps usually show their save prompt first. Disable the four-finger gesture in the menu if you don't want that.
+
+### Roadmap
+
+- [ ] Customizable gestures and actions (beyond the three built-ins)
+- [ ] Expose circle radius / sweep angle and similar thresholds in the menu
+- [ ] Optional short delay / allow-list for the four-finger quit
+- [ ] Verify overlay gating with Mission Control actually open
+- [ ] Settings window (replacing the menu-only UI)
+- [ ] Developer ID signing and notarization
+
+### License
+
+[MIT License](LICENSE). See [NOTICE.md](NOTICE.md) for copyright and attribution.
+
+SwipeSmith is not affiliated with Apple; macOS, MacBook, Trackpad, Mission Control, and App Exposé are trademarks of Apple Inc.
