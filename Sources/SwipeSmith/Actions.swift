@@ -1,12 +1,20 @@
 // Portions adapted from ThreeFingerMinimize by vivogf (MIT License) -- see NOTICE.md and LICENSE.
 import AppKit
 import ApplicationServices
+import Carbon
 import CoreGraphics
 
 /// Window and keyboard actions triggered by gestures. All of them run on the main thread.
 enum Actions {
     /// Posted on the main thread when an action could not run for lack of Accessibility access.
     static let accessDenied = Notification.Name("SwipeSmith.accessDenied")
+
+    /// Maximum seconds to wait for an Accessibility reply, so an unresponsive app cannot freeze us.
+    private static let axTimeout: Float = 1.0
+
+    private static func isSelf(_ app: NSRunningApplication) -> Bool {
+        app.processIdentifier == ProcessInfo.processInfo.processIdentifier
+    }
 
     /// Minimizes the focused window of the frontmost app and returns a log line.
     /// Adapted from `Minimizer` in ThreeFingerMinimize by vivogf (MIT License).
@@ -16,8 +24,10 @@ enum Actions {
             return "minimize: no accessibility permission"
         }
         guard let app = NSWorkspace.shared.frontmostApplication else { return "minimize: no frontmost app" }
-        let axApp = AXUIElementCreateApplication(app.processIdentifier)
+        guard !isSelf(app) else { return "minimize: skipped, SwipeSmith itself is frontmost" }
         let name = app.localizedName ?? "?"
+        let axApp = AXUIElementCreateApplication(app.processIdentifier)
+        AXUIElementSetMessagingTimeout(axApp, axTimeout)
 
         guard let window = element(axApp, kAXFocusedWindowAttribute)
             ?? element(axApp, kAXMainWindowAttribute) else {
@@ -58,8 +68,13 @@ enum Actions {
             NotificationCenter.default.post(name: accessDenied, object: nil)
             return "\(label): no accessibility permission"
         }
+        // Never inject shortcuts into a secure input context (password prompts, lock screens).
+        guard !IsSecureEventInputEnabled() else {
+            return "\(label): skipped, secure keyboard input is active"
+        }
         guard let app = NSWorkspace.shared.frontmostApplication else { return "\(label): no frontmost app" }
         let name = app.localizedName ?? "?"
+        guard !isSelf(app) else { return "\(label): skipped, SwipeSmith itself is frontmost" }
         guard let source = CGEventSource(stateID: .combinedSessionState),
               let keyDown = CGEvent(keyboardEventSource: source, virtualKey: keyCode, keyDown: true),
               let keyUp = CGEvent(keyboardEventSource: source, virtualKey: keyCode, keyDown: false) else {

@@ -8,23 +8,7 @@ import GestureCore
 import os
 
 /// Settings read from the multitouch thread and written from the main thread.
-struct MonitorConfig: Equatable {
-    var enabled = true
-    var minimize3 = true
-    var quit4 = true
-    var refreshCircle = true
-    var closeCircle = true
-    var sensitivity: SwipeSensitivity = .medium
-}
-
-let monitorConfig = OSAllocatedUnfairLock(initialState: MonitorConfig())
-
-enum GestureAction {
-    case minimizeWindow
-    case quitApplication
-    case reload
-    case close
-}
+let monitorConfig = OSAllocatedUnfairLock(initialState: GestureSettings())
 
 /// Indirection points so tests or future preferences can replace the real side effects.
 enum GestureHooks {
@@ -92,12 +76,13 @@ enum TouchMonitor {
     struct Recognizers {
         var three = SwipeRecognizer(fingerCount: 3)
         var four = SwipeRecognizer(fingerCount: 4)
-        var circle = CircleRecognizer()
+        var corner = CornerRecognizer()
     }
 
     /// Starts listening on every trackpad. Returns the device count, or -1 if unavailable.
     @discardableResult
     static func start() -> Int {
+        if Thread.isMainThread { DockOverlay.refreshScreens() }
         lock.lock()
         recognizers.removeAll()
         lock.unlock()
@@ -131,22 +116,22 @@ enum TouchMonitor {
         state.three.threshold = config.sensitivity.threshold
         state.four.threshold = config.sensitivity.threshold
 
-        // Single-finger circle: fires on lift. Clockwise reloads (⌘R), counter-clockwise
-        // closes the current tab/window (⌘W).
-        if case .fired(let direction) = state.circle.feed(points, time: time, mouseDown: mouseDown) {
-            let sweep = state.circle.lastSweepDegrees
-            switch direction {
-            case .clockwise:
-                if config.enabled && config.refreshCircle {
-                    Log.write(String(format: "circle detected clockwise (sweep %+.0f°): refresh", sweep))
-                    fire(.reload, device: key, respectStartSnapshot: false)
-                }
-            case .counterClockwise:
-                if config.enabled && config.closeCircle {
-                    Log.write(String(format: "circle detected counter-clockwise (sweep %+.0f°): close", sweep))
-                    fire(.close, device: key, respectStartSnapshot: false)
-                }
+        // Single-finger L-shaped strokes: down then right closes (⌘W), right then down reloads
+        // (⌘R). Fires on lift.
+        if case .fired(let corner) = state.corner.feed(points, time: time, mouseDown: mouseDown),
+           let action = GestureRouter.action(for: corner, settings: config) {
+            let stroke = corner == .downRight ? "down-then-right" : "right-then-down"
+            let name: String
+            switch action {
+            case .close: name = "close"
+            case .reload: name = "reload"
+            default: name = "?"
             }
+            Log.write(String(
+                format: "single-finger corner %@ (turn %.0f°): %@",
+                stroke, state.corner.lastTurnDegrees, name
+            ))
+            fire(action, device: key, respectStartSnapshot: false)
         }
 
         // Downward swipes: 3 fingers and 4 fingers each have their own recognizer.
@@ -161,7 +146,7 @@ enum TouchMonitor {
     private static func handleSwipe(
         _ event: SwipeRecognizer.Event,
         fingerCount: Int,
-        config: MonitorConfig,
+        config: GestureSettings,
         device key: Int
     ) {
         switch event {
@@ -181,17 +166,7 @@ enum TouchMonitor {
         case .late(let delay):
             Log.write(String(format: "%d-finger swipe ignored: fingers landed %.0f ms apart", fingerCount, delay * 1000))
         case .fired:
-            let action: GestureAction
-            switch fingerCount {
-            case 3:
-                guard config.enabled && config.minimize3 else { return }
-                action = .minimizeWindow
-            case 4:
-                guard config.enabled && config.quit4 else { return }
-                action = .quitApplication
-            default:
-                return
-            }
+            guard let action = GestureRouter.action(forSwipeDownFingers: fingerCount, settings: config) else { return }
             Log.write("\(fingerCount)-finger swipe down detected")
             fire(action, device: key)
         case .ended(let travel):

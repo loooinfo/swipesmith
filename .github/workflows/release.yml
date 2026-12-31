@@ -14,6 +14,9 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - name: Run unit tests
+        run: swift test
+
       - name: Build universal app and zip
         run: ./build.sh --release
 
@@ -21,6 +24,11 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "${GITHUB_REF_NAME}" build/SwipeSmith.zip \
-            --title "SwipeSmith ${GITHUB_REF_NAME}" \
-            --generate-notes
+          # Idempotent: a release may already exist if it was created manually.
+          if gh release view "${GITHUB_REF_NAME}" >/dev/null 2>&1; then
+            gh release upload "${GITHUB_REF_NAME}" build/SwipeSmith.zip --clobber
+          else
+            gh release create "${GITHUB_REF_NAME}" build/SwipeSmith.zip \
+              --title "SwipeSmith ${GITHUB_REF_NAME}" \
+              --generate-notes
+          fi

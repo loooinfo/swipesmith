@@ -15,45 +15,45 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     // MARK: - Preferences
 
     private var enabled: Bool {
-        get { defaults.object(forKey: "enabled") as? Bool ?? true }
-        set { defaults.set(newValue, forKey: "enabled"); syncConfig() }
+        get { defaults.object(forKey: Preferences.enabledKey) as? Bool ?? true }
+        set { defaults.set(newValue, forKey: Preferences.enabledKey); syncConfig() }
     }
 
     private var minimize3: Bool {
-        get { defaults.object(forKey: "minimize3") as? Bool ?? true }
-        set { defaults.set(newValue, forKey: "minimize3"); syncConfig() }
+        get { defaults.object(forKey: Preferences.minimize3Key) as? Bool ?? true }
+        set { defaults.set(newValue, forKey: Preferences.minimize3Key); syncConfig() }
     }
 
     private var quit4: Bool {
-        get { defaults.object(forKey: "quit4") as? Bool ?? true }
-        set { defaults.set(newValue, forKey: "quit4"); syncConfig() }
+        get { defaults.object(forKey: Preferences.quit4Key) as? Bool ?? true }
+        set { defaults.set(newValue, forKey: Preferences.quit4Key); syncConfig() }
     }
 
-    private var refreshCircle: Bool {
-        get { defaults.object(forKey: "refreshCircle") as? Bool ?? true }
-        set { defaults.set(newValue, forKey: "refreshCircle"); syncConfig() }
+    /// Right-then-down corner → reload (⌘R). Falls back to the 0.2.0 `refreshCircle` key.
+    private var reloadCorner: Bool {
+        get {
+            defaults.object(forKey: Preferences.reloadCornerKey) as? Bool
+                ?? defaults.object(forKey: Preferences.legacyRefreshCircleKey) as? Bool ?? true
+        }
+        set { defaults.set(newValue, forKey: Preferences.reloadCornerKey); syncConfig() }
     }
 
-    private var closeCircle: Bool {
-        get { defaults.object(forKey: "closeCircle") as? Bool ?? true }
-        set { defaults.set(newValue, forKey: "closeCircle"); syncConfig() }
+    /// Down-then-right corner → close current tab/window (⌘W). Falls back to the 0.2.0 `closeCircle` key.
+    private var closeCorner: Bool {
+        get {
+            defaults.object(forKey: Preferences.closeCornerKey) as? Bool
+                ?? defaults.object(forKey: Preferences.legacyCloseCircleKey) as? Bool ?? true
+        }
+        set { defaults.set(newValue, forKey: Preferences.closeCornerKey); syncConfig() }
     }
 
     private var sensitivity: SwipeSensitivity {
-        get { SwipeSensitivity(rawValue: defaults.string(forKey: "sensitivity") ?? "") ?? .medium }
-        set { defaults.set(newValue.rawValue, forKey: "sensitivity"); syncConfig() }
+        get { SwipeSensitivity(rawValue: defaults.string(forKey: Preferences.sensitivityKey) ?? "") ?? .medium }
+        set { defaults.set(newValue.rawValue, forKey: Preferences.sensitivityKey); syncConfig() }
     }
 
     private func syncConfig() {
-        let config = MonitorConfig(
-            enabled: enabled,
-            minimize3: minimize3,
-            quit4: quit4,
-            refreshCircle: refreshCircle,
-            closeCircle: closeCircle,
-            sensitivity: sensitivity
-        )
-        monitorConfig.withLock { $0 = config }
+        monitorConfig.withLock { $0 = Preferences.settings(from: defaults) }
     }
 
     // MARK: - Lifecycle
@@ -67,15 +67,23 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
 
         syncConfig()
+        DockOverlay.refreshScreens()
 
         statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
         menu.delegate = self
         statusItem.menu = menu
         updateIcon()
         // Access can be granted or revoked in System Settings at any time, with no notification.
-        Timer.scheduledTimer(withTimeInterval: 3, repeats: true) { [weak self] _ in self?.updateIcon() }
+        // The same timer also re-reads the defaults so `defaults write` from a terminal takes
+        // effect within a few seconds without restarting the app.
+        Timer.scheduledTimer(withTimeInterval: 3, repeats: true) { [weak self] _ in
+            self?.syncConfig()
+            self?.updateIcon()
+        }
         NotificationCenter.default.addObserver(
             self, selector: #selector(accessDenied), name: Actions.accessDenied, object: nil)
+        NotificationCenter.default.addObserver(
+            self, selector: #selector(screensChanged), name: NSApplication.didChangeScreenParametersNotification, object: nil)
 
         let options = [kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String: true] as CFDictionary
         if !AXIsProcessTrustedWithOptions(options) {
@@ -85,6 +93,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         TouchMonitor.start()
         NSWorkspace.shared.notificationCenter.addObserver(
             self, selector: #selector(didWake), name: NSWorkspace.didWakeNotification, object: nil)
+    }
+
+    @objc private func screensChanged() {
+        DockOverlay.refreshScreens()
     }
 
     @objc private func accessDenied() {
@@ -122,12 +134,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     @objc private func didWake() {
         // Trackpad callbacks can stop arriving after sleep, so register them again.
-        DispatchQueue.main.asyncAfter(deadline: .now() + 2) { TouchMonitor.start() }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 2) {
+            DockOverlay.refreshScreens()
+            TouchMonitor.start()
+        }
     }
 
     // MARK: - Menu
 
     func menuNeedsUpdate(_ menu: NSMenu) {
+        // Opening the menu is a good moment to pick up external `defaults write` changes.
+        syncConfig()
         updateIcon()
         menu.removeAllItems()
 
@@ -157,12 +174,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         q4.state = quit4 ? .on : .off
         menu.addItem(q4)
 
-        let circle = item("单指顺时针画圈：刷新（⌘R）", #selector(toggleRefreshCircle))
-        circle.state = refreshCircle ? .on : .off
-        menu.addItem(circle)
+        let reload = item("单指右滑后下滑：刷新（⌘R）", #selector(toggleReloadCorner))
+        reload.state = reloadCorner ? .on : .off
+        menu.addItem(reload)
 
-        let close = item("单指逆时针画圈：关闭标签页/窗口（⌘W）", #selector(toggleCloseCircle))
-        close.state = closeCircle ? .on : .off
+        let close = item("单指下滑后右拐：关闭标签页/窗口（⌘W）", #selector(toggleCloseCorner))
+        close.state = closeCorner ? .on : .off
         menu.addItem(close)
 
         let sensitivityItem = NSMenuItem(title: "滑动灵敏度", action: nil, keyEquivalent: "")
@@ -206,8 +223,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     @objc private func toggleEnabled() { enabled.toggle() }
     @objc private func toggleMinimize3() { minimize3.toggle() }
     @objc private func toggleQuit4() { quit4.toggle() }
-    @objc private func toggleRefreshCircle() { refreshCircle.toggle() }
-    @objc private func toggleCloseCircle() { closeCircle.toggle() }
+    @objc private func toggleReloadCorner() { reloadCorner.toggle() }
+    @objc private func toggleCloseCorner() { closeCorner.toggle() }
 
     @objc private func chooseSensitivity(_ sender: NSMenuItem) {
         if let raw = sender.representedObject as? String, let level = SwipeSensitivity(rawValue: raw) {

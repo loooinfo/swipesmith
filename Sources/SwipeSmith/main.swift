@@ -19,14 +19,19 @@ if arguments.contains("--help") {
 }
 
 if arguments.contains("--diagnose") {
+    DockOverlay.refreshScreens()
     print("SwipeSmith diagnostics")
     print("version: \(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "dev")")
     print("accessibility trusted: \(AXIsProcessTrusted())")
     print("trackpads found: \(TouchMonitor.start())")
     print("dock overlay open: \(DockOverlay.isActive()) [\(DockOverlay.describe())]")
     for line in SystemGestures.summary() { print(line) }
-    let config = monitorConfig.withLock { $0 }
-    print("config: enabled=\(config.enabled) minimize3=\(config.minimize3) quit4=\(config.quit4) refreshCircle=\(config.refreshCircle) closeCircle=\(config.closeCircle) sensitivity=\(config.sensitivity.rawValue)")
+    let config = Preferences.settings()
+    print("""
+    config: enabled=\(config.enabled) minimize3=\(config.minimize3) quit4=\(config.quit4) \
+    reloadCorner=\(config.reloadCorner) closeCorner=\(config.closeCorner) \
+    sensitivity=\(config.sensitivity.rawValue)
+    """)
     exit(0)
 }
 

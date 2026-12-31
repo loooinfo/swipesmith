@@ -40,6 +40,17 @@ echo "built $APP"
 
 case "$MODE" in
     --install)
+        # Stop a running copy first: replacing the bundle underneath a live process leaves the
+        # old binary running and the new copy would exit on the single-instance check.
+        if pgrep -x "$NAME" >/dev/null 2>&1; then
+            echo "stopping running $NAME"
+            pkill -x "$NAME" 2>/dev/null || true
+            i=0
+            while pgrep -x "$NAME" >/dev/null 2>&1 && [ "$i" -lt 30 ]; do
+                sleep 0.1
+                i=$((i + 1))
+            done
+        fi
         if [ -w /Applications ]; then
             INSTALL_DIR=/Applications
         else
@@ -49,6 +60,7 @@ case "$MODE" in
         rm -rf "$INSTALL_DIR/$NAME.app"
         cp -R "$APP" "$INSTALL_DIR/"
         echo "installed $INSTALL_DIR/$NAME.app"
+        echo "note: ad-hoc re-sign may reset Accessibility permission; re-enable $NAME in System Settings if needed"
         ;;
     --release)
         rm -f "build/$NAME.zip"

@@ -21,7 +21,7 @@ SwipeSmith 是基于 [ThreeFingerMinimize](https://github.com/vivogf/ThreeFinger
 | `Sources/GestureCore/Sensitivity.swift` | 沿用上游灵敏度档位与阈值含义 | 基本沿用（约 82% 行一致） |
 | `Sources/SwipeSmith/DockOverlay.swift` | 沿用「Dock 拥有铺满屏幕的窗口 = Mission Control / App Exposé 打开」的思路，重写判定逻辑以适配 macOS 27 的常驻空窗口 | 改编并重写（约 57% 行一致） |
 | `Sources/SwipeSmith/Actions.swift` | 沿用通过 Accessibility API 最小化焦点窗口的做法（含全屏跳过、可设置性检查），新增 ⌘Q 退出、⌘R 刷新与 ⌘W 关闭（CGEvent 注入） | 改编（上游 `Minimizer.swift` 约 83% 行进入本文件） |
-| `Sources/SwipeSmith/TouchMonitor.swift` | 沿用触点回调线程模型与识别器调度骨架，新增覆盖层门控对接、四指识别器、画圈识别器、时钟与启动快照 | 改编（约 23% 行一致） |
+| `Sources/SwipeSmith/TouchMonitor.swift` | 沿用触点回调线程模型与识别器调度骨架，新增覆盖层门控对接、四指识别器、拐角识别器（0.3.0 起）、时钟与启动快照 | 改编（约 23% 行一致） |
 | `Sources/SwipeSmith/AppDelegate.swift` | 沿用防双实例、睡眠唤醒后重新注册触点、辅助功能权限轮询与菜单栏提示、登录时启动等生命周期处理；新增独立手势开关与冲突检查菜单 | 改编（约 54% 行一致） |
 | `Sources/SwipeSmith/main.swift` | 沿用入口与 `--diagnose` 诊断结构，扩展诊断项 | 改编（约 50% 行一致） |
 | `Sources/SwipeSmith/Log.swift` | 沿用文件调试日志开关与写入方式，日志路径改为 `SwipeSmith.log` | 基本沿用（约 84% 行一致） |
@@ -33,12 +33,13 @@ SwipeSmith 是基于 [ThreeFingerMinimize](https://github.com/vivogf/ThreeFinger
 
 以下内容在上游中不存在，由 SwipeSmith 原创实现：
 
-- **单指画圈识别器**（`Sources/GestureCore/CircleRecognizer.swift`）：最小二乘圆拟合、半圈即可（≥155°）、容忍椭圆与抖动、顺时针 / 逆时针方向区分、时长与首尾距离检查、鼠标按下 / 多指 / 换指 / 超时取消
+- **单指 L 形拐角识别器**（`Sources/GestureCore/CornerRecognizer.swift`）：两段折线拟合、拐点搜索、每段 ≥ 9% 且贴近目标轴（≤ 40°）、转角 55°–135°、路径偏离与路程效率检查、时长检查、鼠标按下 / 多指 / 换指 / 超时取消。0.2.0 及以前为单指画圈识别器（`CircleRecognizer.swift`），0.3.0 因误触风险替换为拐角手势
+- **手势路由与设置**（`Sources/GestureCore/GestureRouting.swift`）、**偏好读取层**（`Sources/SwipeSmith/Preferences.swift`）：手势 → 动作的纯函数映射与旧配置键回退
 - **四指下滑识别**（通用 N 指识别器与四指实例）
 - **⌘Q 退出当前应用、⌘R 刷新、⌘W 关闭当前标签页/窗口**（`Actions.swift`）
 - **系统手势冲突检测**（`SystemGestures.swift`）与菜单内提示、按手势独立开关
 - **macOS 27 Dock 常驻空全屏窗口适配**：按窗口内存占用与数量区分真正的覆盖层
-- **菜单栏界面、配置项、诊断命令、项目结构、双语文档、图标绘制脚本（`scripts/make_icon.swift`）与 29 个单元测试**
+- **菜单栏界面、配置项、诊断命令、项目结构、双语文档、图标绘制脚本（`scripts/make_icon.swift`）与 33 个单元测试**
 
 ## 上游没有、本仓库也没有做的
 
