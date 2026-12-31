@@ -26,7 +26,7 @@ if arguments.contains("--diagnose") {
     print("dock overlay open: \(DockOverlay.isActive()) [\(DockOverlay.describe())]")
     for line in SystemGestures.summary() { print(line) }
     let config = monitorConfig.withLock { $0 }
-    print("config: enabled=\(config.enabled) minimize3=\(config.minimize3) quit4=\(config.quit4) refreshCircle=\(config.refreshCircle) sensitivity=\(config.sensitivity.rawValue)")
+    print("config: enabled=\(config.enabled) minimize3=\(config.minimize3) quit4=\(config.quit4) refreshCircle=\(config.refreshCircle) closeCircle=\(config.closeCircle) sensitivity=\(config.sensitivity.rawValue)")
     exit(0)
 }
 

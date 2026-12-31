@@ -34,6 +34,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         set { defaults.set(newValue, forKey: "refreshCircle"); syncConfig() }
     }
 
+    private var closeCircle: Bool {
+        get { defaults.object(forKey: "closeCircle") as? Bool ?? true }
+        set { defaults.set(newValue, forKey: "closeCircle"); syncConfig() }
+    }
+
     private var sensitivity: SwipeSensitivity {
         get { SwipeSensitivity(rawValue: defaults.string(forKey: "sensitivity") ?? "") ?? .medium }
         set { defaults.set(newValue.rawValue, forKey: "sensitivity"); syncConfig() }
@@ -45,6 +50,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             minimize3: minimize3,
             quit4: quit4,
             refreshCircle: refreshCircle,
+            closeCircle: closeCircle,
             sensitivity: sensitivity
         )
         monitorConfig.withLock { $0 = config }
@@ -89,7 +95,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let alert = NSAlert()
         alert.messageText = "SwipeSmith 需要辅助功能权限"
         alert.informativeText = """
-        SwipeSmith 要用辅助功能权限来最小化窗口、发送 ⌘Q / ⌘R。\
+        SwipeSmith 要用辅助功能权限来最小化窗口、发送 ⌘Q / ⌘R / ⌘W。\
         请到「系统设置 → 隐私与安全性 → 辅助功能」里打开 SwipeSmith 的开关。
         """
         alert.addButton(withTitle: "打开系统设置")
@@ -155,6 +161,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         circle.state = refreshCircle ? .on : .off
         menu.addItem(circle)
 
+        let close = item("单指逆时针画圈：关闭标签页/窗口（⌘W）", #selector(toggleCloseCircle))
+        close.state = closeCircle ? .on : .off
+        menu.addItem(close)
+
         let sensitivityItem = NSMenuItem(title: "滑动灵敏度", action: nil, keyEquivalent: "")
         let sub = NSMenu()
         for (level, title) in [
@@ -197,6 +207,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     @objc private func toggleMinimize3() { minimize3.toggle() }
     @objc private func toggleQuit4() { quit4.toggle() }
     @objc private func toggleRefreshCircle() { refreshCircle.toggle() }
+    @objc private func toggleCloseCircle() { closeCircle.toggle() }
 
     @objc private func chooseSensitivity(_ sender: NSMenuItem) {
         if let raw = sender.representedObject as? String, let level = SwipeSensitivity(rawValue: raw) {

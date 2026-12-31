@@ -14,7 +14,7 @@
 
 > 名字里的 *Swipe* 是手势，*Smith* 是工匠。
 >
-> **SwipeSmith 是基于 [ThreeFingerMinimize](https://github.com/vivogf/ThreeFingerMinimize)（MIT，作者 vivogf）改编的衍生作品（二开）。** 它不是从零写起的独立实现，也不是 GitHub 上的 fork：上游的 git 提交历史没有保留，但约一半的应用层代码改编自上游。SwipeSmith 在此基础上新增了通用 N 指下滑、单指画圈、⌘Q / ⌘R 动作与 macOS 27 适配。逐文件对照与原始版权声明见 [NOTICE.md](NOTICE.md)。
+> **SwipeSmith 是基于 [ThreeFingerMinimize](https://github.com/vivogf/ThreeFingerMinimize)（MIT，作者 vivogf）改编的衍生作品（二开）。** 它不是从零写起的独立实现，也不是 GitHub 上的 fork：上游的 git 提交历史没有保留，但约一半的应用层代码改编自上游。SwipeSmith 在此基础上新增了通用 N 指下滑、单指顺 / 逆时针画圈、⌘Q / ⌘R / ⌘W 动作与 macOS 27 适配。逐文件对照与原始版权声明见 [NOTICE.md](NOTICE.md)。
 
 ### 手势
 
@@ -22,14 +22,15 @@
 |---|---|---|
 | 三指下滑 | 最小化当前窗口 | 通过辅助功能接口直接最小化，**不发送 ⌘M**；不切换前台 App；全屏窗口跳过 |
 | 四指下滑 | 退出当前应用（发送 ⌘Q） | 完全退出，不只是关窗口；未保存的文档会弹出应用自带的保存提示 |
-| 单指顺时针画圈（半圈及以上） | 刷新（发送 ⌘R） | 浏览器、Finder 等；抬指时触发，不必画得标准；逆时针已预留 |
+| 单指顺时针画圈（半圈及以上） | 刷新（发送 ⌘R） | 浏览器、Finder 等；抬指时触发，不必画得标准 |
+| 单指逆时针画圈（半圈及以上） | 关闭当前标签页/窗口（发送 ⌘W） | 适合没有 ⌘Q 的 App；浏览器里关闭当前标签页，普通 App 里关闭当前窗口，不退出应用 |
 
 所有手势都可以在菜单栏里单独开关，下滑灵敏度可调（低 / 中 / 高）。
 
 **动作是怎么执行的**
 
 - 三指最小化：通过辅助功能接口（Accessibility）把焦点窗口的 `AXMinimized` 设为 `true`，**不模拟 ⌘M 按键**；优先取焦点窗口（`kAXFocusedWindow`），没有则取主窗口（`kAXMainWindow`）；全屏窗口直接跳过，也不切换前台 App。
-- 四指退出 / 画圈刷新：用 `CGEvent` 向前台 App 发送 ⌘Q（虚拟键码 12）/ ⌘R（虚拟键码 15）。
+- 四指退出 / 画圈：用 `CGEvent` 向前台 App 发送 ⌘Q（虚拟键码 12）/ ⌘R（虚拟键码 15）/ ⌘W（虚拟键码 13）。
 
 ### 下载与安装
 
@@ -110,7 +111,7 @@ SwipeSmith 的判断改为：
 - 拟合半径在触控板尺寸的 4%–25%；
 - 径向误差（RMS / 拟合半径）≤ 42%，允许手画的椭圆与抖动；
 - 绕拟合圆心扫过 ≥ 155°（半圈即可），同向角位移占比 ≥ 70%（排除来回擦）；
-- **方向**：顺时针触发刷新；逆时针仍会被识别并写入 debug 日志，但暂不绑定动作，留给后续快捷键；
+- **方向**：顺时针触发刷新（⌘R）；逆时针触发关闭（⌘W）；两个方向共用同一套几何判定，只是绕行方向相反；
 - 终点到起点距离 ≤ 拟合半径的 2.2 倍（刚好半圈时两端相距约一个直径）；
 - 时长 0.15–1.2 秒；
 - 中途出现第二指、按下鼠标/触控板点击拖动、换手指、超过 1.2 秒都会取消本次画圈，直到所有手指抬起；
@@ -126,6 +127,7 @@ SwipeSmith 的判断改为：
 | `minimize3` | `true` | 三指下滑最小化 |
 | `quit4` | `true` | 四指下滑退出应用 |
 | `refreshCircle` | `true` | 单指顺时针画圈刷新 |
+| `closeCircle` | `true` | 单指逆时针画圈关闭（⌘W） |
 | `sensitivity` | `medium` | 下滑灵敏度：`low` / `medium` / `high` |
 | `debug` | `false` | 写调试日志到 `~/Library/Logs/SwipeSmith.log` |
 
@@ -158,7 +160,7 @@ Sources/
     TouchMonitor.swift      触点线程、识别器调度、覆盖层门控
     DockOverlay.swift       Dock 全屏覆盖层判断（含 macOS 27 修复）
     SystemGestures.swift    系统手势冲突检测
-    Actions.swift           最小化 / ⌘Q / ⌘R
+    Actions.swift           最小化 / ⌘Q / ⌘R / ⌘W
     Log.swift               调试日志
 Tests/GestureCoreTests/     29 个单元测试
 Resources/
@@ -177,6 +179,7 @@ docs/feasibility.md         可行性与设计取舍分析
 - 画圈时鼠标指针会跟着画（因为用的是真实单指轨迹）；动作在抬指时生效。
 - 单指画圈与「点击拖动」已隔离，但若你在桌面/ Finder 上习惯用单指快速绕圈移动窗口或摆弄指针，理论上仍可能误触，可在菜单里关掉该手势。
 - ⌘Q 会直接退出应用：浏览器、聊天软件会立刻退，文档类应用通常会先弹保存提示。不想要就在菜单里关掉四指手势。
+- ⌘W 会关闭当前标签页或窗口（浏览器关标签页，普通 App 关窗口，不会退出应用）；若担心误触，可在菜单里关掉逆时针画圈手势。
 
 ### 路线图
 
@@ -197,11 +200,11 @@ SwipeSmith 的代码是在 ThreeFingerMinimize v1.0.1（MIT，Copyright (c) 2026
 | `Sources/ThreeFingerMinimize/SwipeDetector.swift` | `Sources/GestureCore/SwipeRecognizer.swift` | **改编**：逐指跟踪、启动窗口、丢指容忍、抬起宽限等规则沿用，泛化为任意手指数 |
 | `Sources/GestureCore/Sensitivity.swift` | 同名文件 | 基本沿用（约八成一致） |
 | `Sources/ThreeFingerMinimize/DockOverlay.swift` | `Sources/SwipeSmith/DockOverlay.swift` | **改编并重写**：保留「Dock 全屏窗口 = 覆盖层」思路，改为 macOS 27 可用的判定 |
-| `Sources/ThreeFingerMinimize/Minimizer.swift` | `Sources/SwipeSmith/Actions.swift` | **改编**：最小化焦点窗口的逻辑沿用，新增 ⌘Q / ⌘R |
+| `Sources/ThreeFingerMinimize/Minimizer.swift` | `Sources/SwipeSmith/Actions.swift` | **改编**：最小化焦点窗口的逻辑沿用，新增 ⌘Q / ⌘R / ⌘W |
 | `Sources/ThreeFingerMinimize/TouchMonitor.swift`、`AppDelegate.swift`、`main.swift`、`Log.swift` | `Sources/SwipeSmith/` 下对应文件 | **改编**：触点线程模型、防双实例、睡眠唤醒重注册、辅助功能轮询、菜单栏与日志 |
 | `Package.swift`、`build.sh`、`Resources/Info.plist` | 同名文件 | 在上游工程配置基础上改编 |
 
-完全由 SwipeSmith 新增的部分：单指画圈识别器（`CircleRecognizer.swift`）、对四指下滑的支持、⌘Q / ⌘R 动作、系统手势冲突检测、29 个单元测试、图标绘制脚本、双语文档。
+完全由 SwipeSmith 新增的部分：单指画圈识别器（`CircleRecognizer.swift`）、对四指下滑的支持、⌘Q / ⌘R / ⌘W 动作、系统手势冲突检测、29 个单元测试、图标绘制脚本、双语文档。
 
 ### 许可
 
@@ -215,7 +218,7 @@ SwipeSmith 与 Apple 无关；macOS、MacBook、Trackpad、Mission Control、App
 
 > *Swipe* is the gesture, *Smith* is the craftsperson.
 >
-> **SwipeSmith is a derivative work (a "second development") based on [ThreeFingerMinimize](https://github.com/vivogf/ThreeFingerMinimize) (MIT, by vivogf).** It is not a from-scratch implementation, nor a GitHub fork: the upstream git history was not carried over, but roughly half of the app-layer code is adapted from upstream. On top of that, SwipeSmith adds generic N-finger swipes, the one-finger circle gesture, ⌘Q / ⌘R actions, and macOS 27 compatibility. See [NOTICE.md](NOTICE.md) for a file-by-file breakdown and the original copyright notice.
+> **SwipeSmith is a derivative work (a "second development") based on [ThreeFingerMinimize](https://github.com/vivogf/ThreeFingerMinimize) (MIT, by vivogf).** It is not a from-scratch implementation, nor a GitHub fork: the upstream git history was not carried over, but roughly half of the app-layer code is adapted from upstream. On top of that, SwipeSmith adds generic N-finger swipes, the one-finger clockwise / counter-clockwise circle gestures, ⌘Q / ⌘R / ⌘W actions, and macOS 27 compatibility. See [NOTICE.md](NOTICE.md) for a file-by-file breakdown and the original copyright notice.
 
 ### Gestures
 
@@ -223,14 +226,15 @@ SwipeSmith 与 Apple 无关；macOS、MacBook、Trackpad、Mission Control、App
 |---|---|---|
 | Three-finger swipe down | Minimize the focused window | Minimizes directly through the Accessibility API — **no ⌘M keystroke**; does not switch the frontmost app; full-screen windows are skipped |
 | Four-finger swipe down | Quit the frontmost app (sends ⌘Q) | Fully quits rather than closing the window; unsaved documents trigger the app's own save prompt |
-| One-finger clockwise circle (half loop or more) | Reload (sends ⌘R) | Browsers, Finder, etc.; fires when you lift your finger and tolerates sloppy circles; counter-clockwise is reserved |
+| One-finger clockwise circle (half loop or more) | Reload (sends ⌘R) | Browsers, Finder, etc.; fires when you lift your finger and tolerates sloppy circles |
+| One-finger counter-clockwise circle (half loop or more) | Close the current tab / window (sends ⌘W) | For apps without ⌘Q; closes the current tab in browsers or the current window in regular apps, without quitting |
 
 Every gesture can be toggled individually from the menu bar, and swipe sensitivity can be set to low / medium / high.
 
 **How actions are performed**
 
 - Three-finger minimize: sets the focused window's `AXMinimized` to `true` through the Accessibility API — **no ⌘M keystroke is synthesized**. It uses `kAXFocusedWindow`, falling back to `kAXMainWindow`; full-screen windows are skipped, and the frontmost app is not switched.
-- Four-finger quit / circle reload: posts ⌘Q (key code 12) / ⌘R (key code 15) to the frontmost app via `CGEvent`.
+- Four-finger quit / circles: posts ⌘Q (key code 12) / ⌘R (key code 15) / ⌘W (key code 13) to the frontmost app via `CGEvent`.
 
 ### Download and install
 
@@ -311,7 +315,7 @@ SwipeSmith's check is now:
 - Fitted radius within 4%–25% of the trackpad size;
 - Radial error (RMS / fitted radius) ≤ 42%, tolerating hand-drawn ellipses and jitter;
 - Sweeps ≥ 155° around the fitted centre (half a loop is enough), with ≥ 70% of angular travel in one direction (rejects back-and-forth rubbing);
-- **Direction**: clockwise fires reload; counter-clockwise is still recognized and logged in debug mode but not bound to any action yet, reserved for a future shortcut;
+- **Direction**: clockwise fires reload (⌘R); counter-clockwise fires close (⌘W); both share the same geometric checks and differ only in the direction of travel;
 - Endpoint gap ≤ 2.2× the fitted radius (a true half loop ends about one diameter apart);
 - Duration between 0.15 s and 1.2 s;
 - A second finger, a mouse/trackpad click-drag, a finger swap, or exceeding 1.2 s cancels the circle until all fingers lift;
@@ -327,6 +331,7 @@ Read and written via `defaults` (domain `com.cuizhe.swipesmith`):
 | `minimize3` | `true` | Three-finger swipe down minimizes |
 | `quit4` | `true` | Four-finger swipe down quits the app |
 | `refreshCircle` | `true` | One-finger clockwise circle reloads |
+| `closeCircle` | `true` | One-finger counter-clockwise circle closes (⌘W) |
 | `sensitivity` | `medium` | Swipe sensitivity: `low` / `medium` / `high` |
 | `debug` | `false` | Write debug log to `~/Library/Logs/SwipeSmith.log` |
 
@@ -359,7 +364,7 @@ Sources/
     TouchMonitor.swift      Touch thread, recognizer dispatch, overlay gating
     DockOverlay.swift       Dock full-screen overlay detection (with the macOS 27 fix)
     SystemGestures.swift    System gesture conflict detection
-    Actions.swift           Minimize / ⌘Q / ⌘R
+    Actions.swift           Minimize / ⌘Q / ⌘R / ⌘W
     Log.swift               Debug logging
 Tests/GestureCoreTests/     29 unit tests
 Resources/
@@ -378,6 +383,7 @@ docs/feasibility.md         Feasibility and design trade-offs (Chinese)
 - While circling, the pointer follows your finger (the app uses the real one-finger trace); the action fires on lift.
 - One-finger circles are isolated from click-drags, but if you habitually spin one finger on the desktop/Finder to move windows or play with the pointer, a false positive is still theoretically possible; turn the gesture off in the menu if so.
 - ⌘Q quits the app immediately: browsers and chat apps exit at once, while document apps usually show their save prompt first. Disable the four-finger gesture in the menu if you don't want that.
+- ⌘W closes the current tab or window (a tab in browsers, a window in regular apps) without quitting the app; disable the counter-clockwise circle gesture in the menu if you worry about accidental triggers.
 
 ### Roadmap
 
@@ -398,11 +404,11 @@ SwipeSmith's code is a **derivative work** adapted from ThreeFingerMinimize v1.0
 | `Sources/ThreeFingerMinimize/SwipeDetector.swift` | `Sources/GestureCore/SwipeRecognizer.swift` | **Adapted**: per-finger tracking, start window, dropped-finger tolerance and lift grace follow upstream, generalized to any finger count |
 | `Sources/GestureCore/Sensitivity.swift` | same name | Basically carried over (~80% identical) |
 | `Sources/ThreeFingerMinimize/DockOverlay.swift` | `Sources/SwipeSmith/DockOverlay.swift` | **Adapted and rewritten**: keeps the "full-screen Dock window = overlay" idea, with a macOS 27-safe test |
-| `Sources/ThreeFingerMinimize/Minimizer.swift` | `Sources/SwipeSmith/Actions.swift` | **Adapted**: focused-window minimize logic kept, ⌘Q / ⌘R added |
+| `Sources/ThreeFingerMinimize/Minimizer.swift` | `Sources/SwipeSmith/Actions.swift` | **Adapted**: focused-window minimize logic kept, ⌘Q / ⌘R / ⌘W added |
 | `Sources/ThreeFingerMinimize/TouchMonitor.swift`, `AppDelegate.swift`, `main.swift`, `Log.swift` | matching files in `Sources/SwipeSmith/` | **Adapted**: touch thread model, single-instance guard, re-registration after sleep, Accessibility polling, menu bar and logging |
 | `Package.swift`, `build.sh`, `Resources/Info.plist` | same names | Adapted from the upstream project setup |
 
-Entirely new in SwipeSmith: the one-finger circle recognizer (`CircleRecognizer.swift`), four-finger swipe support, ⌘Q / ⌘R actions, system gesture conflict detection, 29 unit tests, the icon generator script, and the bilingual docs.
+Entirely new in SwipeSmith: the one-finger circle recognizer (`CircleRecognizer.swift`), four-finger swipe support, ⌘Q / ⌘R / ⌘W actions, system gesture conflict detection, 29 unit tests, the icon generator script, and the bilingual docs.
 
 ### License
 

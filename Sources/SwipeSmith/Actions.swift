@@ -48,6 +48,11 @@ enum Actions {
         sendShortcut(keyCode: 15, label: "⌘R") // 15 = kVK_ANSI_R
     }
 
+    /// Sends ⌘W to the frontmost app: closes the current tab or window without quitting the app.
+    static func closeFocusedWindow() -> String {
+        sendShortcut(keyCode: 13, label: "⌘W") // 13 = kVK_ANSI_W
+    }
+
     private static func sendShortcut(keyCode: CGKeyCode, label: String) -> String {
         guard AXIsProcessTrusted() else {
             NotificationCenter.default.post(name: accessDenied, object: nil)

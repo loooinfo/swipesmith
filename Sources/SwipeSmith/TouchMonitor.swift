@@ -13,6 +13,7 @@ struct MonitorConfig: Equatable {
     var minimize3 = true
     var quit4 = true
     var refreshCircle = true
+    var closeCircle = true
     var sensitivity: SwipeSensitivity = .medium
 }
 
@@ -22,6 +23,7 @@ enum GestureAction {
     case minimizeWindow
     case quitApplication
     case reload
+    case close
 }
 
 /// Indirection points so tests or future preferences can replace the real side effects.
@@ -32,6 +34,7 @@ enum GestureHooks {
         case .minimizeWindow: return Actions.minimizeFocusedWindow()
         case .quitApplication: return Actions.quitFrontmostApp()
         case .reload: return Actions.reloadFrontmostWindow()
+        case .close: return Actions.closeFocusedWindow()
         }
     }
 }
@@ -128,8 +131,8 @@ enum TouchMonitor {
         state.three.threshold = config.sensitivity.threshold
         state.four.threshold = config.sensitivity.threshold
 
-        // Single-finger circle: fires on lift. Clockwise is bound to refresh; counter-clockwise
-        // is recognized and logged, but left unassigned for a future shortcut.
+        // Single-finger circle: fires on lift. Clockwise reloads (⌘R), counter-clockwise
+        // closes the current tab/window (⌘W).
         if case .fired(let direction) = state.circle.feed(points, time: time, mouseDown: mouseDown) {
             let sweep = state.circle.lastSweepDegrees
             switch direction {
@@ -139,7 +142,10 @@ enum TouchMonitor {
                     fire(.reload, device: key, respectStartSnapshot: false)
                 }
             case .counterClockwise:
-                Log.write(String(format: "circle detected counter-clockwise (sweep %+.0f°): no action assigned", sweep))
+                if config.enabled && config.closeCircle {
+                    Log.write(String(format: "circle detected counter-clockwise (sweep %+.0f°): close", sweep))
+                    fire(.close, device: key, respectStartSnapshot: false)
+                }
             }
         }
 
