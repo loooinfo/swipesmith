@@ -1,7 +1,7 @@
 import Foundation
 
 /// Recognizes a single-finger L-shaped stroke: one clear straight leg followed by a sharp turn
-/// into a perpendicular leg, the trackpad equivalent of a browser mouse gesture.
+/// into a perpendicular leg.
 ///
 /// Coordinates are normalized trackpad units with `y` pointing up, so "down" is `-y` and
 /// "right" is `+x`. The recognizer records the one-finger path and evaluates it when the finger

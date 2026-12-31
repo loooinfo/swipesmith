@@ -22,7 +22,7 @@
 |---|---|---|
 | 三指下滑 | 最小化当前窗口 | 通过辅助功能接口直接最小化，**不发送 ⌘M**；不切换前台 App；全屏窗口跳过 |
 | 四指下滑 | 退出当前应用（发送 ⌘Q） | 完全退出，不只是关窗口；未保存的文档会弹出应用自带的保存提示 |
-| 单指 **右滑后下滑**（L 形，连续单指） | 刷新（发送 ⌘R） | 先向右滑一段，再折向下滑一段，抬指时触发；思路借鉴浏览器「心流鼠标手势」的「右下」 |
+| 单指 **右滑后下滑**（L 形，连续单指） | 刷新（发送 ⌘R） | 先向右滑一段，再折向下滑一段，抬指时触发 |
 | 单指 **下滑后右拐**（L 形，连续单指） | 关闭当前标签页/窗口（发送 ⌘W） | 先向下滑一段，再折向右滑一段，抬指时触发；浏览器里关闭当前标签页，普通 App 里关闭当前窗口，不退出应用 |
 
 所有手势都可以在菜单栏里单独开关，下滑灵敏度可调（低 / 中 / 高）。
@@ -232,7 +232,7 @@ SwipeSmith 与 Apple 无关；macOS、MacBook、Trackpad、Mission Control、App
 |---|---|---|
 | Three-finger swipe down | Minimize the focused window | Minimizes directly through the Accessibility API — **no ⌘M keystroke**; does not switch the frontmost app; full-screen windows are skipped |
 | Four-finger swipe down | Quit the frontmost app (sends ⌘Q) | Fully quits rather than closing the window; unsaved documents trigger the app's own save prompt |
-| One-finger **right-then-down** (L shape, continuous touch) | Reload (sends ⌘R) | Slide right, turn, then slide down; fires when you lift your finger. Inspired by browser mouse-gesture extensions |
+| One-finger **right-then-down** (L shape, continuous touch) | Reload (sends ⌘R) | Slide right, turn, then slide down; fires when you lift your finger |
 | One-finger **down-then-right** (L shape, continuous touch) | Close the current tab / window (sends ⌘W) | Slide down, turn, then slide right; fires on lift. Closes the current tab in browsers or the current window in regular apps |
 
 Every gesture can be toggled individually from the menu bar, and swipe sensitivity can be set to low / medium / high.
