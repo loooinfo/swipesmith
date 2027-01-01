@@ -237,6 +237,8 @@ import Testing
         #expect(fired == [])
         #expect(r.lastRejection == "extra finger stayed down")
         #expect(run(&r, path: cornerPath(corner: .downRight)) == [.downRight], "next stroke works again")
+        _ = r.feed([], time: 1.6)
+        #expect(r.lastRejection == "no stroke", "idle frames must not repeat the old rejection reason")
     }
 
     @Test func fingerIDChangeCancels() {
@@ -320,6 +322,31 @@ import Testing
             return (0.25 + 0.45 * t, 0.6 + 0.012 * sin(t * 18 * Float.pi))
         }
         #expect(draw(shaky) == [], "a jittery straight swipe is not a corner")
+    }
+
+    @Test func shallowDiagonalStrokesNeverFire() {
+        var r = CornerRecognizer()
+        func twoLeg(_ angle1: Double, _ angle2: Double, length: Float = 0.13) -> [TouchPoint] {
+            let a1 = angle1 * Double.pi / 180
+            let a2 = angle2 * Double.pi / 180
+            var raw: [(Float, Float)] = [(0.50, 0.72)]
+            for i in 1...16 {
+                let t = Float(i) / 16 * length
+                raw.append((0.50 + Float(cos(a1)) * t, 0.72 + Float(sin(a1)) * t))
+            }
+            let corner = raw[raw.count - 1]
+            for i in 1...16 {
+                let t = Float(i) / 16 * length
+                raw.append((corner.0 + Float(cos(a2)) * t, corner.1 + Float(sin(a2)) * t))
+            }
+            return raw.enumerated().map { _, p in TouchPoint(id: 1, x: p.0, y: p.1) }
+        }
+        // Shallow bends (44°, 53°, 59°) look like diagonal pointer travel, not an L.
+        #expect(run(&r, path: twoLeg(-67, -23)) == [])
+        #expect(run(&r, path: twoLeg(-63, -10)) == [])
+        #expect(run(&r, path: twoLeg(-74.5, -15.5)) == [])
+        // A genuine, slightly slanted L still fires.
+        #expect(run(&r, path: twoLeg(-84, -6)) == [.downRight])
     }
 
     @Test func rejectionReasonIsRecorded() {

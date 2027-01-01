@@ -43,10 +43,13 @@ public struct CornerRecognizer {
     /// Smallest accepted length of each leg, in normalized trackpad units.
     public var minLegLength: Float = 0.06
     /// How far each leg may lean away from its target axis (hand-drawn Ls are rarely square).
-    public var maxLegDeviationDegrees: Double = 48
+    public var maxLegDeviationDegrees: Double = 42
     /// Allowed range of the angle between the two legs.
-    public var minTurnDegrees: Double = 42
+    public var minTurnDegrees: Double = 70
     public var maxTurnDegrees: Double = 140
+    /// Combined deviation of both legs from their target axes. Prevents a single diagonal
+    /// stroke from being split into two moderately slanted legs.
+    public var maxCombinedAxisDeviationDegrees: Double = 70
     /// Largest allowed distance from any sample to the fitted two-segment polyline, relative to
     /// the shorter leg. Tolerates a rounded hand-drawn corner but rejects loops.
     public var maxPathDeviationRatio: Float = 0.45
@@ -83,7 +86,14 @@ public struct CornerRecognizer {
     public mutating func feed(_ points: [TouchPoint], time: Double, mouseDown: Bool = false) -> Event {
         if points.isEmpty {
             guard tracking else {
-                blocked = false
+                // Keep the rejection reason for the one frame where a cancelled trace lifts,
+                // then clear it on the next idle frame so debug logs are not spammed.
+                if blocked {
+                    blocked = false
+                } else {
+                    lastRejection = "no stroke"
+                    lastTraceSummary = ""
+                }
                 extraFingerStart = nil
                 return .none
             }
@@ -264,6 +274,7 @@ public struct CornerRecognizer {
                     max(0, Double(minLegLength) - len2) / Double(minLegLength) +
                     max(0, dev1 - maxLegDeviationDegrees) / 90 +
                     max(0, dev2 - maxLegDeviationDegrees) / 90 +
+                    max(0, dev1 + dev2 - maxCombinedAxisDeviationDegrees) / 180 +
                     max(0, minTurnDegrees - turn) / 90 +
                     max(0, turn - maxTurnDegrees) / 90 +
                     max(0, lengthRatio - Double(maxPathLengthRatio)) +
@@ -280,7 +291,8 @@ public struct CornerRecognizer {
                       turn >= minTurnDegrees, turn <= maxTurnDegrees,
                       lengthRatio <= Double(maxPathLengthRatio),
                       deviation <= Double(maxPathDeviationRatio),
-                      dev1 <= maxLegDeviationDegrees, dev2 <= maxLegDeviationDegrees else { continue }
+                      dev1 <= maxLegDeviationDegrees, dev2 <= maxLegDeviationDegrees,
+                      dev1 + dev2 <= maxCombinedAxisDeviationDegrees else { continue }
 
                 let axisPenalty = (dev1 + dev2) / (2 * max(1, maxLegDeviationDegrees)) * 0.5
                 let score = deviation / Double(maxPathDeviationRatio)

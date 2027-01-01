@@ -64,7 +64,7 @@
 # 编译 Apple Silicon + Intel 通用二进制，并生成 build/SwipeSmith.zip
 ./build.sh --release
 
-# 运行测试（38 个手势识别与路由用例）
+# 运行测试（39 个手势识别与路由用例）
 swift test
 
 # 直接运行编译产物
@@ -109,8 +109,8 @@ SwipeSmith 的判断改为：
 
 - 单指轨迹在抬指时判定：把它拟合成「第一段 → 拐点 → 第二段」的两段折线，在全部采样点里搜索拐点；
 - 采样先做去抖（移动不足 1% 触控板的帧不记入），总路程再做轻度平滑，让手抖和触控板噪声不会把一条直线误当成乱划；
-- 两段都必须足够长（每段 ≥ 触控板 6%），且各自贴近目标轴（偏差 ≤ 48°）：下→右 或 右→下；
-- 两段夹角在 42°–140° 之间，容忍不标准的斜拐角，同时直线、斜线、来回折线不会触发；
+- 两段都必须足够长（每段 ≥ 触控板 6%），且各自贴近目标轴（偏差 ≤ 42°、两段合计 ≤ 70°）：下→右 或 右→下；
+- 两段夹角在 70°–140° 之间：容忍圆角和不完全标准的直角，但把斜向移动指针（44°–59° 的浅折角）排除在外；
 - 轨迹到两段折线的最大偏离 ≤ 较短一段的 45%（容忍手画圆角，但排除画圈）；平滑后总路程 ≤ 两段长度之和的 2.0 倍（排除绕圈、乱划）；
 - 额外检查「平滑圆弧」：整段轨迹若始终匀速转向（半圈及以上），即使几何上凑出拐点也不触发；
 - 时长 0.10–2.0 秒，至少 6 个采样点；
@@ -169,7 +169,7 @@ Sources/
     SystemGestures.swift    系统手势冲突检测
     Actions.swift           最小化 / ⌘Q / ⌘R / ⌘W
     Log.swift               调试日志（1 MB 轮转）
-Tests/GestureCoreTests/     38 个单元测试
+Tests/GestureCoreTests/     39 个单元测试
 Resources/
   Info.plist
   AppIcon.icns              应用图标（由 scripts/make_icon.swift 生成）
@@ -321,8 +321,8 @@ SwipeSmith's check is now:
 
 - The one-finger trace is evaluated on finger lift: it is fitted with a two-segment polyline (first leg → corner → second leg), searching every sample for the corner point;
 - Samples are de-noised (movements under 1% of the trackpad are ignored) and the path length is lightly smoothed, so hand tremor and trackpad jitter do not make a straight leg look like a scribble;
-- Each leg must be long enough (≥ 6% of the trackpad) and stay close to its target axis (≤ 48° off): down→right or right→down;
-- The turn between the legs must be between 42° and 140°, tolerating slanted corners while still rejecting straight lines, diagonals and zigzags;
+- Each leg must be long enough (≥ 6% of the trackpad) and stay close to its target axis (≤ 42° off, ≤ 70° combined): down→right or right→down;
+- The turn between the legs must be between 70° and 140°: tolerates rounded and slightly slanted corners, while rejecting shallow 44°–59° bends produced by casual diagonal pointer travel;
 - Every sample must stay within 45% of the shorter leg from that polyline (tolerates a rounded hand-drawn corner, rejects loops), and the smoothed path length must not exceed 2.0× the sum of the legs (rejects scribbles);
 - A smooth-arc check rejects half circles and loops that turn steadily throughout the stroke, even if a single corner index fits the loose geometry;
 - Duration between 0.10 s and 2.0 s, at least 6 samples;
