@@ -105,8 +105,10 @@ enum TouchMonitor {
         defer { lock.unlock() }
 
         if Log.enabled, points.count != lastCount || contacts != lastRawCount {
-            let ys = points.map { String(format: "%d:%.2f", $0.id, $0.y) }.joined(separator: ",")
-            Log.write("fingers=\(points.count) y=[\(ys)] raw states=\(states)")
+            let coords = points.map {
+                String(format: "%d:(%.2f,%.2f)", $0.id, $0.x, $0.y)
+            }.joined(separator: ",")
+            Log.write("fingers=\(points.count) xy=[\(coords)] raw states=\(states)")
             lastCount = points.count
             lastRawCount = contacts
         }
@@ -118,20 +120,26 @@ enum TouchMonitor {
 
         // Single-finger L-shaped strokes: down then right closes (⌘W), right then down reloads
         // (⌘R). Fires on lift.
-        if case .fired(let corner) = state.corner.feed(points, time: time, mouseDown: mouseDown),
-           let action = GestureRouter.action(for: corner, settings: config) {
-            let stroke = corner == .downRight ? "down-then-right" : "right-then-down"
-            let name: String
-            switch action {
-            case .close: name = "close"
-            case .reload: name = "reload"
-            default: name = "?"
+        let cornerEvent = state.corner.feed(points, time: time, mouseDown: mouseDown)
+        if case .fired(let corner) = cornerEvent {
+            if let action = GestureRouter.action(for: corner, settings: config) {
+                let stroke = corner == .downRight ? "down-then-right" : "right-then-down"
+                let name: String
+                switch action {
+                case .close: name = "close"
+                case .reload: name = "reload"
+                default: name = "?"
+                }
+                Log.write(String(
+                    format: "single-finger corner %@ (turn %.0f°): %@ | %@",
+                    stroke, state.corner.lastTurnDegrees, name, state.corner.lastTraceSummary
+                ))
+                fire(action, device: key, respectStartSnapshot: false)
             }
-            Log.write(String(
-                format: "single-finger corner %@ (turn %.0f°): %@",
-                stroke, state.corner.lastTurnDegrees, name
-            ))
-            fire(action, device: key, respectStartSnapshot: false)
+        } else if Log.enabled, points.isEmpty,
+                  state.corner.lastRejection != "no stroke",
+                  state.corner.lastRejection != "accepted" {
+            Log.write("single-finger corner rejected: \(state.corner.lastRejection) | \(state.corner.lastTraceSummary)")
         }
 
         // Downward swipes: 3 fingers and 4 fingers each have their own recognizer.

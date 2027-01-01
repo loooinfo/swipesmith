@@ -64,7 +64,7 @@
 # 编译 Apple Silicon + Intel 通用二进制，并生成 build/SwipeSmith.zip
 ./build.sh --release
 
-# 运行测试（33 个手势识别与路由用例）
+# 运行测试（38 个手势识别与路由用例）
 swift test
 
 # 直接运行编译产物
@@ -108,13 +108,15 @@ SwipeSmith 的判断改为：
 **拐角 / L 形（`CornerRecognizer`）**
 
 - 单指轨迹在抬指时判定：把它拟合成「第一段 → 拐点 → 第二段」的两段折线，在全部采样点里搜索拐点；
-- 两段都必须足够长（每段 ≥ 触控板 9%），且各自贴近目标轴（偏差 ≤ 40°）：下→右 或 右→下；
-- 两段夹角在 55°–135° 之间（接近直角），所以直线、斜线、来回折线都不会触发；
-- 轨迹到两段折线的最大偏离 ≤ 较短一段的 40%（容忍手画圆角，但排除画圈）；总路程 ≤ 两段长度之和的 1.8 倍（排除绕圈、乱划）；
-- 时长 0.15–1.5 秒，至少 10 个采样点；
-- 中途出现第二指、按下鼠标/触控板点击拖动、换手指、超过 1.5 秒都会取消本次手势，直到所有手指抬起；
+- 采样先做去抖（移动不足 1% 触控板的帧不记入），总路程再做轻度平滑，让手抖和触控板噪声不会把一条直线误当成乱划；
+- 两段都必须足够长（每段 ≥ 触控板 6%），且各自贴近目标轴（偏差 ≤ 48°）：下→右 或 右→下；
+- 两段夹角在 42°–140° 之间，容忍不标准的斜拐角，同时直线、斜线、来回折线不会触发；
+- 轨迹到两段折线的最大偏离 ≤ 较短一段的 45%（容忍手画圆角，但排除画圈）；平滑后总路程 ≤ 两段长度之和的 2.0 倍（排除绕圈、乱划）；
+- 额外检查「平滑圆弧」：整段轨迹若始终匀速转向（半圈及以上），即使几何上凑出拐点也不触发；
+- 时长 0.10–2.0 秒，至少 6 个采样点；
+- 中途短暂碰到第二指（掌缘或邻指 ≤ 0.12 秒）会被忽略；持续第二指、三指及以上、按下鼠标/触控板点击拖动、换手指、超过 2.0 秒都会取消本次手势，直到所有手指抬起；
 - **方向**：右滑后下滑 → 刷新（⌘R）；下滑后右拐 → 关闭（⌘W）；
-- 在手指抬起时触发动作。
+- 在手指抬起时触发动作；开启 `debug` 后，未识别的单指轨迹会在日志里写明具体失败原因与轨迹摘要，便于调参。
 
 > 0.3.0 起用 L 形拐角手势替代了原来的单指画圈：画圈半径下限较小、容易在甩指针时误触关闭操作；拐角要求明显的两段直线与近直角，误触概率低得多。
 
@@ -167,7 +169,7 @@ Sources/
     SystemGestures.swift    系统手势冲突检测
     Actions.swift           最小化 / ⌘Q / ⌘R / ⌘W
     Log.swift               调试日志（1 MB 轮转）
-Tests/GestureCoreTests/     33 个单元测试
+Tests/GestureCoreTests/     38 个单元测试
 Resources/
   Info.plist
   AppIcon.icns              应用图标（由 scripts/make_icon.swift 生成）
@@ -210,7 +212,7 @@ SwipeSmith 的代码是在 ThreeFingerMinimize v1.0.1（MIT，Copyright (c) 2026
 | `Sources/ThreeFingerMinimize/TouchMonitor.swift`、`AppDelegate.swift`、`main.swift`、`Log.swift` | `Sources/SwipeSmith/` 下对应文件 | **改编**：触点线程模型、防双实例、睡眠唤醒重注册、辅助功能轮询、菜单栏与日志 |
 | `Package.swift`、`build.sh`、`Resources/Info.plist` | 同名文件 | 在上游工程配置基础上改编 |
 
-完全由 SwipeSmith 新增的部分：单指拐角识别器（`CornerRecognizer.swift`）、手势路由（`GestureRouting.swift`）、偏好层（`Preferences.swift`）、对四指下滑的支持、⌘Q / ⌘R / ⌘W 动作、系统手势冲突检测、33 个单元测试、图标绘制脚本、双语文档。
+完全由 SwipeSmith 新增的部分：单指拐角识别器（`CornerRecognizer.swift`）、手势路由（`GestureRouting.swift`）、偏好层（`Preferences.swift`）、对四指下滑的支持、⌘Q / ⌘R / ⌘W 动作、系统手势冲突检测、38 个单元测试、图标绘制脚本、双语文档。
 
 ### 许可
 
@@ -318,13 +320,15 @@ SwipeSmith's check is now:
 **Corners / L shapes (`CornerRecognizer`)**
 
 - The one-finger trace is evaluated on finger lift: it is fitted with a two-segment polyline (first leg → corner → second leg), searching every sample for the corner point;
-- Each leg must be long enough (≥ 9% of the trackpad) and stay close to its target axis (≤ 40° off): down→right or right→down;
-- The turn between the legs must be between 55° and 135° (near a right angle), so straight lines, diagonals and zigzags never fire;
-- Every sample must stay within 40% of the shorter leg from that polyline (tolerates a rounded hand-drawn corner, rejects loops), and the total path length must not exceed 1.8× the sum of the legs (rejects scribbles);
-- Duration between 0.15 s and 1.5 s, at least 10 samples;
-- A second finger, a mouse/trackpad click-drag, a finger swap, or exceeding 1.5 s cancels the gesture until all fingers lift;
+- Samples are de-noised (movements under 1% of the trackpad are ignored) and the path length is lightly smoothed, so hand tremor and trackpad jitter do not make a straight leg look like a scribble;
+- Each leg must be long enough (≥ 6% of the trackpad) and stay close to its target axis (≤ 48° off): down→right or right→down;
+- The turn between the legs must be between 42° and 140°, tolerating slanted corners while still rejecting straight lines, diagonals and zigzags;
+- Every sample must stay within 45% of the shorter leg from that polyline (tolerates a rounded hand-drawn corner, rejects loops), and the smoothed path length must not exceed 2.0× the sum of the legs (rejects scribbles);
+- A smooth-arc check rejects half circles and loops that turn steadily throughout the stroke, even if a single corner index fits the loose geometry;
+- Duration between 0.10 s and 2.0 s, at least 6 samples;
+- A brief stray extra contact (a palm edge or neighbouring fingertip, ≤ 0.12 s) is ignored; a sustained second finger, three or more fingers, a mouse/trackpad click-drag, a finger swap, or exceeding 2.0 s cancels the gesture until all fingers lift;
 - **Direction**: right-then-down fires reload (⌘R); down-then-right fires close (⌘W);
-- The action fires when the finger lifts.
+- The action fires when the finger lifts. With `debug` enabled, rejected single-finger traces log the exact reason and a geometry summary for tuning.
 
 > Version 0.3.0 replaced the one-finger circle gestures with L-shaped corner gestures: circles had a small minimum radius and could be triggered accidentally while flicking the pointer around, closing tabs/windows by mistake; a corner requires two clear straight legs and a near-right-angle turn.
 

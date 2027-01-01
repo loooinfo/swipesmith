@@ -159,10 +159,10 @@ import Testing
 
     @Test func shortLegDoesNotFire() {
         var r = CornerRecognizer()
-        #expect(run(&r, path: cornerPath(corner: .downRight, leg1: 0.04, leg2: 0.16)) == [], "first leg too short")
-        #expect(run(&r, path: cornerPath(corner: .downRight, leg1: 0.16, leg2: 0.04)) == [], "second leg too short")
-        #expect(run(&r, path: cornerPath(corner: .rightDown, leg1: 0.06, leg2: 0.06)) == [], "both too short")
-        #expect(run(&r, path: cornerPath(corner: .downRight, leg1: 0.10, leg2: 0.10)) == [.downRight], "small but usable")
+        #expect(run(&r, path: cornerPath(corner: .downRight, leg1: 0.03, leg2: 0.16)) == [], "first leg too short")
+        #expect(run(&r, path: cornerPath(corner: .downRight, leg1: 0.16, leg2: 0.03)) == [], "second leg too short")
+        #expect(run(&r, path: cornerPath(corner: .rightDown, leg1: 0.035, leg2: 0.035)) == [], "both too short")
+        #expect(run(&r, path: cornerPath(corner: .downRight, leg1: 0.07, leg2: 0.07)) == [.downRight], "small but usable")
     }
 
     @Test func fullCircleAndZigzagDoNotFire() {
@@ -191,8 +191,8 @@ import Testing
     @Test func durationBounds() {
         var r = CornerRecognizer()
         let path = cornerPath(corner: .downRight)
-        #expect(run(&r, path: path, duration: 0.08) == [], "too fast")
-        #expect(run(&r, path: path, duration: 2.2) == [], "too slow")
+        #expect(run(&r, path: path, duration: 0.04) == [], "too fast")
+        #expect(run(&r, path: path, duration: 2.3) == [], "too slow")
         #expect(run(&r, path: path, duration: 0.5) == [.downRight])
     }
 
@@ -203,7 +203,7 @@ import Testing
         #expect(run(&r, path: path, mouseDown: false) == [.downRight])
     }
 
-    @Test func secondFingerMidwayBlocksUntilLift() {
+    @Test func briefSecondFingerIsTolerated() {
         var r = CornerRecognizer()
         let path = cornerPath(corner: .downRight)
         var fired: [CornerRecognizer.Corner] = []
@@ -217,7 +217,25 @@ import Testing
             if case .fired(let corner) = r.feed(frame, time: time) { fired.append(corner) }
         }
         if case .fired(let corner) = r.feed([], time: 0.5) { fired.append(corner) }
+        #expect(fired == [.downRight], "a one-frame palm-edge touch must not kill the stroke")
+    }
+
+    @Test func sustainedSecondFingerBlocksUntilLift() {
+        var r = CornerRecognizer()
+        let path = cornerPath(corner: .downRight)
+        var fired: [CornerRecognizer.Corner] = []
+        let n = max(path.count - 1, 1)
+        for (index, point) in path.enumerated() {
+            let time = 1.0 * Double(index) / Double(n)
+            var frame = [point]
+            if index >= path.count / 2 - 2 && index <= path.count / 2 + 2 {
+                frame.append(TouchPoint(id: 2, x: 0.2, y: 0.2))
+            }
+            if case .fired(let corner) = r.feed(frame, time: time) { fired.append(corner) }
+        }
+        if case .fired(let corner) = r.feed([], time: 1.05) { fired.append(corner) }
         #expect(fired == [])
+        #expect(r.lastRejection == "extra finger stayed down")
         #expect(run(&r, path: cornerPath(corner: .downRight)) == [.downRight], "next stroke works again")
     }
 
@@ -243,5 +261,72 @@ import Testing
         let rightDown = run(&r, path: cornerPath(corner: .rightDown, fillet: 0.04, jitter: 0.006))
         #expect(downRight == [.downRight], "a slightly shaky corner is still a corner")
         #expect(rightDown == [.rightDown])
+    }
+
+    @Test func sloppySmallRoundedCornerStillFires() {
+        var r = CornerRecognizer()
+        // A short, rounded, noticeably slanted L — the kind a finger actually draws.
+        let downRight = cornerPath(corner: .downRight, leg1: 0.09, leg2: 0.08, fillet: 0.04, jitter: 0.008)
+        let rightDown = cornerPath(corner: .rightDown, leg1: 0.09, leg2: 0.08, fillet: 0.04, jitter: 0.008)
+        let dr = run(&r, path: downRight)
+        #expect(dr == [.downRight], "downRight rejected: \(r.lastRejection)")
+        let rd = run(&r, path: rightDown)
+        #expect(rd == [.rightDown], "rightDown rejected: \(r.lastRejection)")
+
+        // Slant both legs ~30 degrees off their axes and keep a ~60 degree turn.
+        func slant(_ points: [TouchPoint]) -> [TouchPoint] {
+            points.map { p in
+                let dx = Double(p.x - 0.35), dy = Double(p.y - 0.75)
+                let a = 25 * Double.pi / 180
+                return TouchPoint(
+                    id: p.id,
+                    x: Float(0.35 + dx * cos(a) - dy * sin(a)),
+                    y: Float(0.75 + dx * sin(a) + dy * cos(a))
+                )
+            }
+        }
+        #expect(run(&r, path: slant(cornerPath(corner: .downRight, leg1: 0.13, leg2: 0.13))) == [.downRight])
+    }
+
+    @Test func semicirclesDoNotFire() {
+        var r = CornerRecognizer()
+        func arc(from start: Double, sweep: Double) -> [TouchPoint] {
+            (0...40).map { step in
+                let angle = start + sweep * Double(step) / 40
+                return TouchPoint(id: 1, x: Float(0.5 + 0.13 * cos(angle)), y: Float(0.5 + 0.13 * sin(angle)))
+            }
+        }
+        for start in stride(from: 0.0, to: 2 * Double.pi, by: Double.pi / 4) {
+            #expect(run(&r, path: arc(from: start, sweep: Double.pi)) == [], "half loop at \(start) is not an L")
+            #expect(run(&r, path: arc(from: start, sweep: -Double.pi)) == [], "reverse half loop at \(start) is not an L")
+        }
+    }
+
+    @Test func gentleCurveAndJitteryStraightSwipeDoNotFire() {
+        var r = CornerRecognizer()
+        func draw(_ points: [(Float, Float)]) -> [CornerRecognizer.Corner] {
+            run(&r, path: points.enumerated().map { _, p in TouchPoint(id: 1, x: p.0, y: p.1) })
+        }
+        // A casual pointer sweep (70° arc) should not be mistaken for an L.
+        let gentle = (0...30).map { step -> (Float, Float) in
+            let angle = -0.6 + Double(step) / 30 * 70 * Double.pi / 180
+            return (0.5 + 0.25 * Float(cos(angle)), 0.5 + 0.25 * Float(sin(angle)))
+        }
+        #expect(draw(gentle) == [], "a gentle curve is not a corner")
+
+        // A shaky straight swipe is still one straight leg.
+        let shaky = (0...30).map { step -> (Float, Float) in
+            let t = Float(step) / 30
+            return (0.25 + 0.45 * t, 0.6 + 0.012 * sin(t * 18 * Float.pi))
+        }
+        #expect(draw(shaky) == [], "a jittery straight swipe is not a corner")
+    }
+
+    @Test func rejectionReasonIsRecorded() {
+        var r = CornerRecognizer()
+        let straight = (0...30).map { i in TouchPoint(id: 1, x: 0.3 + 0.01 * Float(i), y: 0.5) }
+        #expect(run(&r, path: straight) == [])
+        #expect(r.lastRejection.contains("legs"), "diagnostic should explain why it failed: \(r.lastRejection)")
+        #expect(r.lastTraceSummary.contains("samples="))
     }
 }
