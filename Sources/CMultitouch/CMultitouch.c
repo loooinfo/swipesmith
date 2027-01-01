@@ -29,7 +29,13 @@ static int load(void) {
     startDevice = (StartFn)dlsym(h, "MTDeviceStart");
     stopDevice = (StopFn)dlsym(h, "MTDeviceStop");
     if (!createList || !registerCallback || !startDevice) {
+        // Reset every pointer and drop the handle so a later retry starts clean.
         createList = NULL;
+        registerCallback = NULL;
+        unregisterCallback = NULL;
+        startDevice = NULL;
+        stopDevice = NULL;
+        dlclose(h);
         return 0;
     }
     return 1;

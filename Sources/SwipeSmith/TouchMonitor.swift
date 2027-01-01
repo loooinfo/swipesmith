@@ -120,24 +120,14 @@ enum TouchMonitor {
         state.threeUp.threshold = config.sensitivity.threshold
         state.four.threshold = config.sensitivity.threshold
 
-        // Single-finger L-shaped strokes: down then right closes (⌘W), right then down reloads
-        // (⌘R). Fires on lift.
+        // Single-finger right-then-down L stroke: reload (⌘R). Fires on lift.
         let cornerEvent = state.corner.feed(points, time: time, mouseDown: mouseDown)
-        if case .fired(let corner) = cornerEvent {
-            if let action = GestureRouter.action(for: corner, settings: config) {
-                let stroke = corner == .downRight ? "down-then-right" : "right-then-down"
-                let name: String
-                switch action {
-                case .close: name = "close"
-                case .reload: name = "reload"
-                default: name = "?"
-                }
-                Log.write(String(
-                    format: "single-finger corner %@ (turn %.0f°): %@ | %@",
-                    stroke, state.corner.lastTurnDegrees, name, state.corner.lastTraceSummary
-                ))
-                fire(action, device: key, respectStartSnapshot: false)
-            }
+        if cornerEvent == .fired, let action = GestureRouter.action(forCorner: config) {
+            Log.write(String(
+                format: "single-finger corner right-then-down (turn %.0f°): reload | %@",
+                state.corner.lastTurnDegrees, state.corner.lastTraceSummary
+            ))
+            fire(action, device: key, respectStartSnapshot: false)
         } else if Log.enabled, points.isEmpty,
                   state.corner.lastRejection != "no stroke",
                   state.corner.lastRejection != "accepted" {
@@ -200,7 +190,12 @@ enum TouchMonitor {
             Log.write("\(fingerCount)-finger swipe \(dir) detected")
             fire(action, device: key)
         case .ended(let travel):
-            Log.write(String(format: "%d-finger gesture ended, travel %@=%.3f", fingerCount, dir, travel))
+            // Travel 0 means this recognizer never saw a matching finger count (e.g. the
+            // four-finger recognizer during a three-finger swipe) or the gesture was cancelled;
+            // logging it would add two useless lines per touch.
+            if travel != 0 {
+                Log.write(String(format: "%d-finger gesture ended, travel %@=%.3f", fingerCount, dir, travel))
+            }
         case .none:
             break
         }

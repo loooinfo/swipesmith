@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.4.1 — 2027-01-01
+
+### 删除停用代码与日志降噪
+
+- 删除已停用的「单指下滑后右拐」代码：`CornerRecognizer` 只识别「右→下」一个方向，移除 `Corner` 枚举与双方向分支；`GestureRouter.action(forCorner:)` 只负责刷新动作；`TouchMonitor` 的日志与调用同步简化
+- 普通多指触控（双指滚动、三指/四指手势）不再写入单指拒绝原因，空闲触摸不再刷出 `rejected: two fingers down` / `3 fingers down` 之类日志
+- `SwipeRecognizer` 未匹配手指数或被取消时不再输出 `travel=0.000` 的 `gesture ended`（此前每次抬手固定多打 2–3 行）
+- `CMultitouch.load()` 失败时清空全部已解析指针并 `dlclose`，避免重试时泄漏句柄
+- 注释修正：`isSmoothArc` 实际按 8 段弧长切分（原注释误写为 4 段）
+- 单元测试增至 44 个（新增多指不产生拒绝噪声、下→右不再识别等用例）
+
 ## 0.4.0 — 2027-01-01
 
 ### ⌘W 改为三指上滑（破坏性）

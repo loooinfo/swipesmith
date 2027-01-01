@@ -64,7 +64,7 @@
 # 编译 Apple Silicon + Intel 通用二进制，并生成 build/SwipeSmith.zip
 ./build.sh --release
 
-# 运行测试（43 个手势识别与路由用例）
+# 运行测试（44 个手势识别与路由用例）
 swift test
 
 # 直接运行编译产物
@@ -109,16 +109,16 @@ SwipeSmith 的判断改为：
 
 - 单指轨迹在抬指时判定：把它拟合成「第一段 → 拐点 → 第二段」的两段折线，在全部采样点里搜索拐点；
 - 采样先做去抖（移动不足 1% 触控板的帧不记入），总路程再做轻度平滑，让手抖和触控板噪声不会把一条直线误当成乱划；
-- 两段都必须足够长（每段 ≥ 触控板 6%），且各自贴近目标轴（偏差 ≤ 42°、两段合计 ≤ 70°）：下→右 或 右→下；
+- 两段都必须足够长（每段 ≥ 触控板 6%），且各自贴近目标轴（偏差 ≤ 42°、两段合计 ≤ 70°）：先右后下；
 - 两段夹角在 70°–140° 之间：容忍圆角和不完全标准的直角，但把斜向移动指针（44°–59° 的浅折角）排除在外；
 - 轨迹到两段折线的最大偏离 ≤ 较短一段的 45%（容忍手画圆角，但排除画圈）；平滑后总路程 ≤ 两段长度之和的 2.0 倍（排除绕圈、乱划）；
 - 额外检查「平滑圆弧」：整段轨迹若始终匀速转向（半圈及以上），即使几何上凑出拐点也不触发；
 - 时长 0.10–2.0 秒，至少 6 个采样点；
 - 中途短暂碰到第二指（掌缘或邻指 ≤ 0.12 秒）会被忽略；持续第二指、三指及以上、按下鼠标/触控板点击拖动、换手指、超过 2.0 秒都会取消本次手势，直到所有手指抬起；
-- **方向**：仅右滑后下滑 → 刷新（⌘R）；下滑后右拐不再绑定任何动作（单指滑动同时是指针移动，曾导致误关窗口）；
+- **方向**：只识别「先右滑后下滑」→ 刷新（⌘R）；先下后右、镜像、反向等其它方向一律不触发（单指滑动同时是指针移动，曾导致误关窗口）；
 - 在手指抬起时触发动作；开启 `debug` 后，未识别的单指轨迹会在日志里写明具体失败原因与轨迹摘要，便于调参。
 
-> 0.4.0 起 ⌘W 从「单指下滑后右拐」迁到「三指上滑」：单指滑动本身就是鼠标指针移动，即使把拐角门槛收紧，移动指针时仍会误关窗口。三指手势与指针移动天然互斥，也不需要起手停顿。
+> 0.4.0 起 ⌘W 从「单指下滑后右拐」迁到「三指上滑」：单指滑动本身就是鼠标指针移动，即使把拐角门槛收紧，移动指针时仍会误关窗口。三指手势与指针移动天然互斥，也不需要起手停顿。0.4.1 起识别器只保留右→下的几何匹配，下→右分支已从代码中删除。
 
 ### 配置
 
@@ -132,7 +132,7 @@ SwipeSmith 的判断改为：
 | `quit4` | `true` | 四指下滑退出应用 |
 | `reloadCorner` | `true` | 单指右滑后下滑刷新（⌘R） |
 | `sensitivity` | `medium` | 下滑灵敏度：`low` / `medium` / `high` |
-| `debug` | `false` | 写调试日志到 `~/Library/Logs/SwipeSmith.log`（超过 1 MB 自动轮转为 `.log.1`） |
+| `debug` | `false` | 写调试日志到 `~/Library/Logs/SwipeSmith.log`（超过 1 MB 自动轮转为 `.log.1`；修改后需重启 App 生效） |
 
 > 升级说明：0.4.0 起 `closeCorner` / `closeCircle` 已停用（⌘W 改由 `closeUp3` 控制）；`refreshCircle` 仍作为 `reloadCorner` 的回退读取。
 
@@ -156,7 +156,7 @@ Sources/
   CMultitouch/      MultitouchSupport 私有框架的 C 桥接（MTTouch 布局 + 动态加载）
   GestureCore/      纯 Swift 手势识别（无 AppKit 依赖，可单测）
     SwipeRecognizer.swift   通用 N 指下滑识别
-    CornerRecognizer.swift  单指 L 形拐角识别（仅右→下触发刷新）
+    CornerRecognizer.swift  单指右→下 L 形拐角识别（刷新）
     GestureRouting.swift    手势 → 动作路由与设置
     Sensitivity.swift       灵敏度
     TouchPoint.swift        触点模型
@@ -169,7 +169,7 @@ Sources/
     SystemGestures.swift    系统手势冲突检测
     Actions.swift           最小化 / ⌘Q / ⌘R / ⌘W
     Log.swift               调试日志（1 MB 轮转）
-Tests/GestureCoreTests/     43 个单元测试
+Tests/GestureCoreTests/     44 个单元测试
 Resources/
   Info.plist
   AppIcon.icns              应用图标（由 scripts/make_icon.swift 生成）
@@ -212,7 +212,7 @@ SwipeSmith 的代码是在 ThreeFingerMinimize v1.0.1（MIT，Copyright (c) 2026
 | `Sources/ThreeFingerMinimize/TouchMonitor.swift`、`AppDelegate.swift`、`main.swift`、`Log.swift` | `Sources/SwipeSmith/` 下对应文件 | **改编**：触点线程模型、防双实例、睡眠唤醒重注册、辅助功能轮询、菜单栏与日志 |
 | `Package.swift`、`build.sh`、`Resources/Info.plist` | 同名文件 | 在上游工程配置基础上改编 |
 
-完全由 SwipeSmith 新增的部分：单指拐角识别器（`CornerRecognizer.swift`）、手势路由（`GestureRouting.swift`）、偏好层（`Preferences.swift`）、对四指下滑的支持、⌘Q / ⌘R / ⌘W 动作、系统手势冲突检测、43 个单元测试、图标绘制脚本、双语文档。
+完全由 SwipeSmith 新增的部分：单指拐角识别器（`CornerRecognizer.swift`）、手势路由（`GestureRouting.swift`）、偏好层（`Preferences.swift`）、对四指下滑的支持、⌘Q / ⌘R / ⌘W 动作、系统手势冲突检测、44 个单元测试、图标绘制脚本、双语文档。
 
 ### 许可
 
@@ -276,7 +276,7 @@ On first launch it asks for **Accessibility** permission (**System Settings → 
 # Build a universal Apple Silicon + Intel binary and create build/SwipeSmith.zip
 ./build.sh --release
 
-# Run the tests (33 gesture-recognition and routing cases)
+# Run the tests (44 gesture-recognition and routing cases)
 swift test
 
 # Run the built binary directly
@@ -321,16 +321,16 @@ SwipeSmith's check is now:
 
 - The one-finger trace is evaluated on finger lift: it is fitted with a two-segment polyline (first leg → corner → second leg), searching every sample for the corner point;
 - Samples are de-noised (movements under 1% of the trackpad are ignored) and the path length is lightly smoothed, so hand tremor and trackpad jitter do not make a straight leg look like a scribble;
-- Each leg must be long enough (≥ 6% of the trackpad) and stay close to its target axis (≤ 42° off, ≤ 70° combined): down→right or right→down;
+- Each leg must be long enough (≥ 6% of the trackpad) and stay close to its target axis (≤ 42° off, ≤ 70° combined): right then down;
 - The turn between the legs must be between 70° and 140°: tolerates rounded and slightly slanted corners, while rejecting shallow 44°–59° bends produced by casual diagonal pointer travel;
 - Every sample must stay within 45% of the shorter leg from that polyline (tolerates a rounded hand-drawn corner, rejects loops), and the smoothed path length must not exceed 2.0× the sum of the legs (rejects scribbles);
 - A smooth-arc check rejects half circles and loops that turn steadily throughout the stroke, even if a single corner index fits the loose geometry;
 - Duration between 0.10 s and 2.0 s, at least 6 samples;
 - A brief stray extra contact (a palm edge or neighbouring fingertip, ≤ 0.12 s) is ignored; a sustained second finger, three or more fingers, a mouse/trackpad click-drag, a finger swap, or exceeding 2.0 s cancels the gesture until all fingers lift;
-- **Direction**: only right-then-down fires reload (⌘R); down-then-right is unbound (a single-finger stroke is also pointer movement and caused accidental closes);
+- **Direction**: only a right-then-down stroke is recognized and fires reload (⌘R); down-then-right, mirrored and reversed strokes are all rejected (a single-finger stroke is also pointer movement and caused accidental closes);
 - The action fires when the finger lifts. With `debug` enabled, rejected single-finger traces log the exact reason and a geometry summary for tuning.
 
-> Since 0.4.0 ⌘W has moved from the one-finger down-then-right corner to a three-finger upward swipe: a one-finger swipe is also pointer movement, so even tight corner thresholds kept closing tabs by mistake. Three-finger gestures never overlap with pointer movement and need no hold-to-arm delay.
+> Since 0.4.0 ⌘W has moved from the one-finger down-then-right corner to a three-finger upward swipe: a one-finger swipe is also pointer movement, so even tight corner thresholds kept closing tabs by mistake. Three-finger gestures never overlap with pointer movement and need no hold-to-arm delay. Since 0.4.1 the recognizer keeps only the right-then-down geometry; the down-then-right branch has been deleted.
 
 ### Configuration
 
@@ -344,7 +344,7 @@ Read and written via `defaults` (domain `com.cuizhe.swipesmith`). Changes take e
 | `quit4` | `true` | Four-finger swipe down quits the app |
 | `reloadCorner` | `true` | One-finger right-then-down corner reloads (⌘R) |
 | `sensitivity` | `medium` | Swipe sensitivity: `low` / `medium` / `high` |
-| `debug` | `false` | Write debug log to `~/Library/Logs/SwipeSmith.log` (rotates to `.log.1` past 1 MB) |
+| `debug` | `false` | Write debug log to `~/Library/Logs/SwipeSmith.log` (rotates to `.log.1` past 1 MB; takes effect after an app restart) |
 
 > Upgrade note: since 0.4.0 `closeCorner` / `closeCircle` are retired (⌘W is controlled by `closeUp3`); `refreshCircle` is still read as a fallback for `reloadCorner`.
 
@@ -368,7 +368,7 @@ Sources/
   CMultitouch/      C bridge to the private MultitouchSupport framework (MTTouch layout + dynamic loading)
   GestureCore/      Pure Swift gesture recognition (no AppKit, unit-testable)
     SwipeRecognizer.swift   Generic N-finger swipe down
-    CornerRecognizer.swift  One-finger L-shaped corner (down→right / right→down)
+    CornerRecognizer.swift  One-finger right-then-down L-shaped corner (reload)
     GestureRouting.swift    Gesture → action routing and settings
     Sensitivity.swift       Sensitivity levels
     TouchPoint.swift        Touch model
@@ -381,7 +381,7 @@ Sources/
     SystemGestures.swift    System gesture conflict detection
     Actions.swift           Minimize / ⌘Q / ⌘R / ⌘W
     Log.swift               Debug logging (1 MB rotation)
-Tests/GestureCoreTests/     33 unit tests
+Tests/GestureCoreTests/     44 unit tests
 Resources/
   Info.plist
   AppIcon.icns              App icon (generated by scripts/make_icon.swift)
@@ -424,7 +424,7 @@ SwipeSmith's code is a **derivative work** adapted from ThreeFingerMinimize v1.0
 | `Sources/ThreeFingerMinimize/TouchMonitor.swift`, `AppDelegate.swift`, `main.swift`, `Log.swift` | matching files in `Sources/SwipeSmith/` | **Adapted**: touch thread model, single-instance guard, re-registration after sleep, Accessibility polling, menu bar and logging |
 | `Package.swift`, `build.sh`, `Resources/Info.plist` | same names | Adapted from the upstream project setup |
 
-Entirely new in SwipeSmith: the one-finger corner recognizer (`CornerRecognizer.swift`), gesture routing (`GestureRouting.swift`), the preferences layer (`Preferences.swift`), four-finger swipe support, ⌘Q / ⌘R / ⌘W actions, system gesture conflict detection, 43 unit tests, the icon generator script, and the bilingual docs.
+Entirely new in SwipeSmith: the one-finger corner recognizer (`CornerRecognizer.swift`), gesture routing (`GestureRouting.swift`), the preferences layer (`Preferences.swift`), four-finger swipe support, ⌘Q / ⌘R / ⌘W actions, system gesture conflict detection, 44 unit tests, the icon generator script, and the bilingual docs.
 
 ### License
 

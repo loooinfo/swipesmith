@@ -1,13 +1,14 @@
 import Foundation
 
-/// Recognizes a single-finger L-shaped stroke: one clear straight leg followed by a sharp turn
-/// into a perpendicular leg.
+/// Recognizes a single-finger L-shaped stroke: a rightward leg followed by a sharp turn into a
+/// downward leg.
 ///
 /// Coordinates are normalized trackpad units with `y` pointing up, so "down" is `-y` and
 /// "right" is `+x`. The recognizer records the one-finger path and evaluates it when the finger
 /// lifts. It fits a two-segment polyline with a corner point and fires only if:
 /// - both legs are at least `minLegLength` long and stay within `maxLegDeviationDegrees` of
-///   their requested axes (down then right, or right then down),
+///   their target axes (right, then down), with their combined deviation within
+///   `maxCombinedAxisDeviationDegrees`,
 /// - the turn between the legs is within `minTurnDegrees`...`maxTurnDegrees`,
 /// - every sample stays close to that polyline (`maxPathDeviationRatio` of the shorter leg) and
 ///   the path is efficient, i.e. not a loop or a back-and-forth scribble
@@ -16,23 +17,16 @@ import Foundation
 ///   two straight legs),
 /// - the whole trace took between `minDuration` and `maxDuration` seconds.
 ///
-/// A brief accidental extra contact (a palm edge or a neighbouring fingertip) is tolerated for
-/// `extraFingerGrace` seconds; a sustained second finger, three or more fingers, a pressed mouse
-/// button, a changed finger id or an over-long trace cancels the attempt until every finger lifts.
+/// Only the right-then-down order is recognized; every other L orientation (down-then-right,
+/// mirrors, reversals) is rejected. A brief accidental extra contact (a palm edge or a
+/// neighbouring fingertip) is tolerated for `extraFingerGrace` seconds; a sustained second
+/// finger, three or more fingers, a pressed mouse button, a changed finger id or an over-long
+/// trace cancels the attempt until every finger lifts.
 public struct CornerRecognizer {
-    /// The order of the two legs as seen by the user on the trackpad.
-    public enum Corner: Equatable {
-        /// Downward leg first, then a rightward leg: bound to close (⌘W).
-        case downRight
-        /// Rightward leg first, then a downward leg: bound to reload (⌘R).
-        case rightDown
-    }
-
     public enum Event: Equatable {
         case none
-        /// An L-shaped stroke was completed; `Corner` lets callers bind the two orders to
-        /// different actions.
-        case fired(Corner)
+        /// A right-then-down L-shaped stroke was completed on finger lift.
+        case fired
     }
 
     private struct Sample {
@@ -101,38 +95,37 @@ public struct CornerRecognizer {
                hypot(latest.x - last.x, latest.y - last.y) > 0.002 {
                 samples.append(latest)
             }
-            let corner = evaluate(endTime: time)
+            let fired = evaluate(endTime: time)
             reset()
-            return corner.map { .fired($0) } ?? .none
+            return fired ? .fired : .none
         }
         if blocked { return .none }
+        // Any non-single-finger contact aborts a stroke in progress. When nothing was being
+        // tracked there is no stroke to explain, so just stay blocked until every finger
+        // lifts: ordinary two-finger scrolling and three-finger swipes never show up as
+        // failed single-finger gestures in the debug log.
         if mouseDown {
-            cancelUntilLift()
-            lastRejection = "button held down"
+            cancel(reason: "button held down")
             return .none
         }
         if points.count >= 3 {
-            cancelUntilLift()
-            lastRejection = "\(points.count) fingers down"
+            cancel(reason: "\(points.count) fingers down")
             return .none
         }
         if points.count == 2 {
             // A palm edge or neighbouring fingertip often touches for one or two frames during
             // a one-finger stroke. Ignore it briefly; cancel if it persists or replaces the finger.
             if !tracking || !points.contains(where: { $0.id == fingerID }) {
-                cancelUntilLift()
-                lastRejection = "two fingers down"
+                cancel(reason: "two fingers down")
                 return .none
             }
             if time - startTime > maxDuration {
-                cancelUntilLift()
-                lastRejection = "too slow"
+                cancel(reason: "too slow")
                 return .none
             }
             if let started = extraFingerStart {
                 if time - started > extraFingerGrace {
-                    cancelUntilLift()
-                    lastRejection = "extra finger stayed down"
+                    cancel(reason: "extra finger stayed down")
                     return .none
                 }
             } else {
@@ -154,13 +147,11 @@ public struct CornerRecognizer {
             return .none
         }
         guard point.id == fingerID else {
-            cancelUntilLift()
-            lastRejection = "finger id changed"
+            cancel(reason: "finger id changed")
             return .none
         }
         if time - startTime > maxDuration {
-            cancelUntilLift()
-            lastRejection = "too slow"
+            cancel(reason: "too slow")
             return .none
         }
         let s = Sample(x: point.x, y: point.y)
@@ -173,13 +164,22 @@ public struct CornerRecognizer {
         return .none
     }
 
-    private mutating func cancelUntilLift() {
+    /// Aborts an in-progress stroke with `reason`. With no stroke in progress it only blocks
+    /// the rest of this touch and leaves no rejection behind.
+    private mutating func cancel(reason: String) {
+        guard tracking else {
+            blocked = true
+            lastRejection = "no stroke"
+            lastTraceSummary = ""
+            return
+        }
         samples.removeAll()
         latestRaw = nil
         tracking = false
         blocked = true
         fingerID = -1
         extraFingerStart = nil
+        lastRejection = reason
     }
 
     private mutating func reset() {
@@ -192,7 +192,6 @@ public struct CornerRecognizer {
     }
 
     private struct Fit {
-        let corner: Corner
         let turn: Double
         let score: Double
     }
@@ -208,7 +207,7 @@ public struct CornerRecognizer {
         var violation: Double = 0
     }
 
-    private mutating func evaluate(endTime: Double) -> Corner? {
+    private mutating func evaluate(endTime: Double) -> Bool {
         let count = samples.count
         let duration = endTime - startTime
         let minX = samples.map(\.x).min() ?? 0
@@ -220,17 +219,18 @@ public struct CornerRecognizer {
             samples[0].x, samples[0].y, samples[count - 1].x, samples[count - 1].y,
             maxX - minX, maxY - minY, count, duration
         )
+        // The corner search below needs a sample strictly inside both ends (index 2..count-3).
         guard count >= max(minSamples, 5) else {
             lastRejection = "only \(count) samples"
-            return nil
+            return false
         }
         guard duration >= minDuration else {
             lastRejection = String(format: "too fast (%.2fs)", duration)
-            return nil
+            return false
         }
         guard duration <= maxDuration else {
             lastRejection = String(format: "too slow (%.2fs)", duration)
-            return nil
+            return false
         }
 
         let first = samples[0]
@@ -238,11 +238,11 @@ public struct CornerRecognizer {
         let pathLength = smoothedPathLength()
 
         // A uniformly turning arc (a circle or half loop) is not an L even if a single corner
-        // index happens to fit the loose geometric bounds: split the trace into four arc-length
-        // quarters and check that at least one quarter stays roughly straight.
+        // index happens to fit the loose geometric bounds: split the trace into eight arc-length
+        // chunks and check that the turn is not spread evenly across all of them.
         if isSmoothArc() {
             lastRejection = "smooth arc, not a corner"
-            return nil
+            return false
         }
 
         var best: Fit?
@@ -260,47 +260,41 @@ public struct CornerRecognizer {
             let lengthRatio = pathLength / max(0.000001, len1 + len2)
             let deviation = polylineDeviation(cornerIndex: k) / max(0.000001, min(len1, len2))
 
-            for corner in [Corner.downRight, Corner.rightDown] {
-                let targets: (x1: Double, y1: Double, x2: Double, y2: Double)
-                switch corner {
-                case .downRight: targets = (0, -1, 1, 0)
-                case .rightDown: targets = (1, 0, 0, -1)
-                }
-                let dev1 = angleBetween(leg1x, leg1y, targets.x1, targets.y1)
-                let dev2 = angleBetween(leg2x, leg2y, targets.x2, targets.y2)
+            // Target axes: first leg to the right (+x), second leg down (-y).
+            let dev1 = angleBetween(leg1x, leg1y, 1, 0)
+            let dev2 = angleBetween(leg2x, leg2y, 0, -1)
 
-                let violation =
-                    max(0, Double(minLegLength) - len1) / Double(minLegLength) +
-                    max(0, Double(minLegLength) - len2) / Double(minLegLength) +
-                    max(0, dev1 - maxLegDeviationDegrees) / 90 +
-                    max(0, dev2 - maxLegDeviationDegrees) / 90 +
-                    max(0, dev1 + dev2 - maxCombinedAxisDeviationDegrees) / 180 +
-                    max(0, minTurnDegrees - turn) / 90 +
-                    max(0, turn - maxTurnDegrees) / 90 +
-                    max(0, lengthRatio - Double(maxPathLengthRatio)) +
-                    max(0, deviation - Double(maxPathDeviationRatio))
-                if violation < closest.violation {
-                    closest = Candidate(
-                        len1: len1, len2: len2, dev1: dev1, dev2: dev2,
-                        turn: turn, lengthRatio: lengthRatio, deviation: deviation,
-                        violation: violation
-                    )
-                }
+            let violation =
+                max(0, Double(minLegLength) - len1) / Double(minLegLength) +
+                max(0, Double(minLegLength) - len2) / Double(minLegLength) +
+                max(0, dev1 - maxLegDeviationDegrees) / 90 +
+                max(0, dev2 - maxLegDeviationDegrees) / 90 +
+                max(0, dev1 + dev2 - maxCombinedAxisDeviationDegrees) / 180 +
+                max(0, minTurnDegrees - turn) / 90 +
+                max(0, turn - maxTurnDegrees) / 90 +
+                max(0, lengthRatio - Double(maxPathLengthRatio)) +
+                max(0, deviation - Double(maxPathDeviationRatio))
+            if violation < closest.violation {
+                closest = Candidate(
+                    len1: len1, len2: len2, dev1: dev1, dev2: dev2,
+                    turn: turn, lengthRatio: lengthRatio, deviation: deviation,
+                    violation: violation
+                )
+            }
 
-                guard len1 >= Double(minLegLength), len2 >= Double(minLegLength),
-                      turn >= minTurnDegrees, turn <= maxTurnDegrees,
-                      lengthRatio <= Double(maxPathLengthRatio),
-                      deviation <= Double(maxPathDeviationRatio),
-                      dev1 <= maxLegDeviationDegrees, dev2 <= maxLegDeviationDegrees,
-                      dev1 + dev2 <= maxCombinedAxisDeviationDegrees else { continue }
+            guard len1 >= Double(minLegLength), len2 >= Double(minLegLength),
+                  turn >= minTurnDegrees, turn <= maxTurnDegrees,
+                  lengthRatio <= Double(maxPathLengthRatio),
+                  deviation <= Double(maxPathDeviationRatio),
+                  dev1 <= maxLegDeviationDegrees, dev2 <= maxLegDeviationDegrees,
+                  dev1 + dev2 <= maxCombinedAxisDeviationDegrees else { continue }
 
-                let axisPenalty = (dev1 + dev2) / (2 * max(1, maxLegDeviationDegrees)) * 0.5
-                let score = deviation / Double(maxPathDeviationRatio)
-                    + abs(turn - 90) / 90
-                    + axisPenalty
-                if best == nil || score < best!.score {
-                    best = Fit(corner: corner, turn: turn, score: score)
-                }
+            let axisPenalty = (dev1 + dev2) / (2 * max(1, maxLegDeviationDegrees)) * 0.5
+            let score = deviation / Double(maxPathDeviationRatio)
+                + abs(turn - 90) / 90
+                + axisPenalty
+            if best == nil || score < best!.score {
+                best = Fit(turn: turn, score: score)
             }
         }
 
@@ -310,11 +304,11 @@ public struct CornerRecognizer {
                 closest.len1, closest.len2, closest.dev1, closest.dev2,
                 closest.turn, closest.lengthRatio, closest.deviation, count, duration
             )
-            return nil
+            return false
         }
         lastTurnDegrees = best.turn
         lastRejection = "accepted"
-        return best.corner
+        return true
     }
 
     /// Returns true when the trace turns steadily through its whole length (a circle or arc)

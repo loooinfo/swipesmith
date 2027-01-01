@@ -33,13 +33,13 @@ SwipeSmith 是基于 [ThreeFingerMinimize](https://github.com/vivogf/ThreeFinger
 
 以下内容在上游中不存在，由 SwipeSmith 原创实现：
 
-- **单指 L 形拐角识别器**（`Sources/GestureCore/CornerRecognizer.swift`）：采样去抖与平滑、两段折线拟合、拐点搜索、每段 ≥ 6% 且贴近目标轴（≤ 42°，合计 ≤ 70°）、转角 70°–140°、路径偏离与路程效率检查、平滑圆弧检测、时长检查、短暂第二指容错、鼠标按下 / 持续多指 / 换指 / 超时取消。0.2.0 及以前为单指画圈识别器（`CircleRecognizer.swift`），0.3.0 因误触风险替换为拐角手势；0.4.0 起仅绑定右→下刷新，下→右不再有任何动作
+- **单指 L 形拐角识别器**（`Sources/GestureCore/CornerRecognizer.swift`）：采样去抖与平滑、两段折线拟合、拐点搜索、每段 ≥ 6% 且贴近目标轴（≤ 42°，合计 ≤ 70°）、转角 70°–140°、路径偏离与路程效率检查、平滑圆弧检测、时长检查、短暂第二指容错、鼠标按下 / 持续多指 / 换指 / 超时取消。0.2.0 及以前为单指画圈识别器（`CircleRecognizer.swift`），0.3.0 因误触风险替换为拐角手势；0.4.0 起 ⌘W 改由三指上滑触发，0.4.1 起识别器删除下→右分支，只识别右→下刷新
 - **手势路由与设置**（`Sources/GestureCore/GestureRouting.swift`）、**偏好读取层**（`Sources/SwipeSmith/Preferences.swift`）：手势 → 动作的纯函数映射与旧配置键回退；0.4.0 起 `SwipeRecognizer` 支持上滑方向，⌘W 绑定到三指上滑
 - **四指下滑识别**（通用 N 指识别器与四指实例）
 - **⌘Q 退出当前应用、⌘R 刷新、⌘W 关闭当前标签页/窗口**（`Actions.swift`）
 - **系统手势冲突检测**（`SystemGestures.swift`）与菜单内提示、按手势独立开关
 - **macOS 27 Dock 常驻空全屏窗口适配**：按窗口内存占用与数量区分真正的覆盖层
-- **菜单栏界面、配置项、诊断命令、项目结构、双语文档、图标绘制脚本（`scripts/make_icon.swift`）与 43 个单元测试**
+- **菜单栏界面、配置项、诊断命令、项目结构、双语文档、图标绘制脚本（`scripts/make_icon.swift`）与 44 个单元测试**
 
 ## 上游没有、本仓库也没有做的
 

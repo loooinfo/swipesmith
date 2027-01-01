@@ -38,16 +38,11 @@ public struct GestureSettings: Equatable {
 
 /// Maps recognized gestures to actions, honouring the master switch and each per-gesture toggle.
 public enum GestureRouter {
-    /// Only right-then-down fires reload (⌘R). Down-then-right is intentionally unbound:
-    /// a single-finger stroke is also pointer movement, so binding ⌘W to it caused false closes.
-    public static func action(for corner: CornerRecognizer.Corner, settings: GestureSettings) -> GestureAction? {
-        guard settings.enabled else { return nil }
-        switch corner {
-        case .downRight:
-            return nil
-        case .rightDown:
-            return settings.reloadCorner ? .reload : nil
-        }
+    /// The one-finger right-then-down corner fires reload (⌘R) when both the master switch and
+    /// its own toggle are on.
+    public static func action(forCorner settings: GestureSettings) -> GestureAction? {
+        guard settings.enabled, settings.reloadCorner else { return nil }
+        return .reload
     }
 
     /// Downward swipes: three fingers minimize, four fingers quit; any other count has no action.

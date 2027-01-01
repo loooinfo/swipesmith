@@ -2,22 +2,19 @@ import Testing
 @testable import GestureCore
 
 @Suite struct GestureRoutingTests {
-    @Test func downRightIsUnboundAndRightDownReloads() {
-        let settings = GestureSettings()
-        #expect(GestureRouter.action(for: .downRight, settings: settings) == nil,
-                "single-finger down-then-right must never close tabs/windows")
-        #expect(GestureRouter.action(for: .rightDown, settings: settings) == .reload)
+    @Test func rightDownCornerReloads() {
+        #expect(GestureRouter.action(forCorner: GestureSettings()) == .reload)
     }
 
     @Test func perGestureTogglesAreHonoured() {
         var settings = GestureSettings()
         settings.closeUp3 = false
         #expect(GestureRouter.action(forSwipeUpFingers: 3, settings: settings) == nil)
-        #expect(GestureRouter.action(for: .rightDown, settings: settings) == .reload)
+        #expect(GestureRouter.action(forCorner: settings) == .reload)
 
         settings = GestureSettings()
         settings.reloadCorner = false
-        #expect(GestureRouter.action(for: .rightDown, settings: settings) == nil)
+        #expect(GestureRouter.action(forCorner: settings) == nil)
         #expect(GestureRouter.action(forSwipeUpFingers: 3, settings: settings) == .close)
 
         settings = GestureSettings()
@@ -30,8 +27,7 @@ import Testing
     @Test func masterSwitchDisablesEverything() {
         var settings = GestureSettings()
         settings.enabled = false
-        #expect(GestureRouter.action(for: .downRight, settings: settings) == nil)
-        #expect(GestureRouter.action(for: .rightDown, settings: settings) == nil)
+        #expect(GestureRouter.action(forCorner: settings) == nil)
         #expect(GestureRouter.action(forSwipeDownFingers: 3, settings: settings) == nil)
         #expect(GestureRouter.action(forSwipeDownFingers: 4, settings: settings) == nil)
         #expect(GestureRouter.action(forSwipeUpFingers: 3, settings: settings) == nil)
