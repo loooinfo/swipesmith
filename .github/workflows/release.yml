@@ -1,9 +1,12 @@
 name: Release
 
 on:
-  push:
-    tags:
-      - "v*"
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag, e.g. v0.4.2"
+        required: true
+        type: string
 
 permissions:
   contents: write
@@ -23,12 +26,13 @@ jobs:
       - name: Publish GitHub release
         env:
           GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.tag }}
         run: |
           # Idempotent: a release may already exist if it was created manually.
-          if gh release view "${GITHUB_REF_NAME}" >/dev/null 2>&1; then
-            gh release upload "${GITHUB_REF_NAME}" build/SwipeSmith.zip --clobber
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" build/SwipeSmith.zip --clobber
           else
-            gh release create "${GITHUB_REF_NAME}" build/SwipeSmith.zip \
-              --title "SwipeSmith ${GITHUB_REF_NAME}" \
+            gh release create "$TAG" build/SwipeSmith.zip \
+              --title "SwipeSmith ${TAG}" \
               --generate-notes
           fi
