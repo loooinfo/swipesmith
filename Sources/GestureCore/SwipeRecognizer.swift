@@ -1,5 +1,5 @@
 // Portions adapted from ThreeFingerMinimize by vivogf (MIT License) -- see NOTICE.md and LICENSE.
-/// Recognizes a downward swipe that starts with exactly `fingerCount` fingers.
+/// Recognizes a vertical swipe (downward or upward) that starts with exactly `fingerCount` fingers.
 ///
 /// The state machine follows each finger by its identifier: the trackpad often fails to report
 /// one finger for a frame during a fast swipe, so travel is averaged over the armed fingers
@@ -11,6 +11,11 @@
 /// ThreeFingerMinimize by vivogf (MIT License), generalized here to any finger count:
 /// https://github.com/vivogf/ThreeFingerMinimize
 public struct SwipeRecognizer {
+    public enum Direction: Equatable {
+        case down
+        case up
+    }
+
     public enum Event: Equatable {
         case none
         /// Exactly `fingerCount` fingers are down and tracking started. `delay` is the time
@@ -20,12 +25,14 @@ public struct SwipeRecognizer {
         case late(delay: Double)
         /// The swipe met the distance and direction requirements.
         case fired
-        /// All fingers lifted; `travel` is the last measured downward travel.
+        /// All fingers lifted; `travel` is the last measured travel along `direction`.
         case ended(travel: Float)
     }
 
     public let fingerCount: Int
-    /// Minimum average downward travel, as a fraction of trackpad height.
+    /// Which vertical direction counts as a swipe.
+    public let direction: Direction
+    /// Minimum average travel along `direction`, as a fraction of trackpad height.
     public var threshold: Float
     /// Vertical travel must exceed horizontal travel by this factor.
     public var directionRatio: Float
@@ -47,9 +54,11 @@ public struct SwipeRecognizer {
     private var lastTravel: Float = 0
     private var firstTouch: Double = 0
     private var emptySince: Double?
+    private var blocked = false
 
     public init(
         fingerCount: Int,
+        direction: Direction = .down,
         threshold: Float = 0.12,
         directionRatio: Float = 1.5,
         armWindow: Double = 0.3,
@@ -58,6 +67,7 @@ public struct SwipeRecognizer {
     ) {
         precondition(fingerCount >= 2, "a swipe needs at least two fingers")
         self.fingerCount = fingerCount
+        self.direction = direction
         self.threshold = threshold
         self.directionRatio = directionRatio
         self.armWindow = armWindow
@@ -68,6 +78,10 @@ public struct SwipeRecognizer {
     /// Feeds one frame of touching fingers. `contacts` is the number of raw contacts in the
     /// frame including non-touching ones; `time` is the frame timestamp in seconds.
     public mutating func feed(_ points: [TouchPoint], contacts: Int? = nil, time: Double = 0) -> Event {
+        if blocked {
+            if points.isEmpty && (contacts ?? 0) == 0 { blocked = false; return end() }
+            return .none
+        }
         if points.isEmpty {
             guard maxFingers > 0 else { return .none }
             if (contacts ?? 0) == 0 { return end() }
@@ -104,21 +118,28 @@ public struct SwipeRecognizer {
         }
 
         let moves = points.compactMap { point in
-            start[point.id].map { (down: $0.y - point.y, side: point.x - $0.x) }
+            start[point.id].map { (travel: direction == .down ? $0.y - point.y : point.y - $0.y,
+                                  side: point.x - $0.x) }
         }
         // One lost finger is tolerated (a fast swipe can briefly drop a contact), two are not.
         guard moves.count >= fingerCount - 1 else { return .none }
         let n = Float(moves.count)
-        let down = moves.reduce(0) { $0 + $1.down } / n
+        let travel = moves.reduce(0) { $0 + $1.travel } / n
         let side = abs(moves.reduce(0) { $0 + $1.side } / n)
-        let slowest = moves.map(\.down).min() ?? 0
-        lastTravel = down
-        if down >= threshold, slowest >= threshold * fingerShare, down > side * directionRatio {
+        let slowest = moves.map(\.travel).min() ?? 0
+        lastTravel = travel
+        if travel >= threshold, slowest >= threshold * fingerShare, travel > side * directionRatio {
             armed = false
             fired = true
             return .fired
         }
         return .none
+    }
+
+    /// Cancels any in-progress gesture without emitting an event.
+    public mutating func cancel() {
+        _ = end()
+        blocked = true
     }
 
     private mutating func end() -> Event {

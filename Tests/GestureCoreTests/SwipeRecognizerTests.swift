@@ -258,4 +258,52 @@ import Testing
         _ = r.feed([])
         #expect(fired == 0)
     }
+
+    // MARK: - Upward swipes (⌘W)
+
+    @Test func threeFingerUpFiresOnce() {
+        var r = SwipeRecognizer(fingerCount: 3, direction: .up)
+        let fired = swipe(&r, n: 3, from: 0.3, to: 0.7)
+        #expect(fired == 1)
+    }
+
+    @Test func upRecognizerIgnoresDownAndHorizontalSwipes() {
+        var r = SwipeRecognizer(fingerCount: 3, direction: .up)
+        #expect(swipe(&r, n: 3, from: 0.7, to: 0.3) == 0, "down is not up")
+        #expect(swipe(&r, n: 3, from: 0.6, to: 0.45, dx: 0.4) == 0, "mostly horizontal")
+        #expect(swipe(&r, n: 3, from: 0.4, to: 0.48) == 0, "too short")
+        #expect(swipe(&r, n: 2, from: 0.3, to: 0.7) == 0, "two-finger scroll")
+        #expect(swipe(&r, n: 4, from: 0.3, to: 0.7) == 0, "four fingers")
+    }
+
+    @Test func downAndUpRecognizersAreIndependent() {
+        var down = SwipeRecognizer(fingerCount: 3, direction: .down)
+        var up = SwipeRecognizer(fingerCount: 3, direction: .up)
+        var downFired = 0
+        var upFired = 0
+        for step in 0...20 {
+            let frame = fingers(3, y: 0.3 + Float(step) * 0.02)
+            if down.feed(frame) == .fired { downFired += 1 }
+            if up.feed(frame) == .fired { upFired += 1 }
+        }
+        _ = down.feed([])
+        _ = up.feed([])
+        #expect(upFired == 1)
+        #expect(downFired == 0)
+    }
+
+    @Test func cancelStopsInProgressSwipe() {
+        var r = SwipeRecognizer(fingerCount: 3, direction: .up)
+        var fired = 0
+        for step in 0...3 {
+            if r.feed(fingers(3, y: 0.3 + Float(step) * 0.02)) == .fired { fired += 1 }
+        }
+        r.cancel()
+        for step in 4...25 {
+            if r.feed(fingers(3, y: 0.3 + Float(step) * 0.02)) == .fired { fired += 1 }
+        }
+        _ = r.feed([])
+        #expect(fired == 0, "cancelled gesture must not fire later in the same touch; got \(fired)")
+        #expect(swipe(&r, n: 3, from: 0.3, to: 0.7) == 1, "next gesture works again")
+    }
 }

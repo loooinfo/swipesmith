@@ -38,13 +38,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         set { defaults.set(newValue, forKey: Preferences.reloadCornerKey); syncConfig() }
     }
 
-    /// Down-then-right corner → close current tab/window (⌘W). Falls back to the 0.2.0 `closeCircle` key.
-    private var closeCorner: Bool {
-        get {
-            defaults.object(forKey: Preferences.closeCornerKey) as? Bool
-                ?? defaults.object(forKey: Preferences.legacyCloseCircleKey) as? Bool ?? true
-        }
-        set { defaults.set(newValue, forKey: Preferences.closeCornerKey); syncConfig() }
+    /// Three-finger swipe up → close current tab/window (⌘W).
+    private var closeUp3: Bool {
+        get { defaults.object(forKey: Preferences.closeUp3Key) as? Bool ?? true }
+        set { defaults.set(newValue, forKey: Preferences.closeUp3Key); syncConfig() }
     }
 
     private var sensitivity: SwipeSensitivity {
@@ -152,7 +149,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         header.isEnabled = false
         menu.addItem(header)
 
-        for warning in SystemGestures.conflicts(minimize3: minimize3, quit4: quit4) {
+        for warning in SystemGestures.conflicts(minimize3: minimize3, closeUp3: closeUp3, quit4: quit4) {
             let item = self.item("⚠︎ " + warning, #selector(showSystemGestures))
             menu.addItem(item)
         }
@@ -170,6 +167,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         m3.state = minimize3 ? .on : .off
         menu.addItem(m3)
 
+        let u3 = item("三指上滑：关闭标签页/窗口（⌘W）", #selector(toggleCloseUp3))
+        u3.state = closeUp3 ? .on : .off
+        menu.addItem(u3)
+
         let q4 = item("四指下滑：退出当前应用（⌘Q）", #selector(toggleQuit4))
         q4.state = quit4 ? .on : .off
         menu.addItem(q4)
@@ -177,10 +178,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let reload = item("单指右滑后下滑：刷新（⌘R）", #selector(toggleReloadCorner))
         reload.state = reloadCorner ? .on : .off
         menu.addItem(reload)
-
-        let close = item("单指下滑后右拐：关闭标签页/窗口（⌘W）", #selector(toggleCloseCorner))
-        close.state = closeCorner ? .on : .off
-        menu.addItem(close)
 
         let sensitivityItem = NSMenuItem(title: "滑动灵敏度", action: nil, keyEquivalent: "")
         let sub = NSMenu()
@@ -224,7 +221,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     @objc private func toggleMinimize3() { minimize3.toggle() }
     @objc private func toggleQuit4() { quit4.toggle() }
     @objc private func toggleReloadCorner() { reloadCorner.toggle() }
-    @objc private func toggleCloseCorner() { closeCorner.toggle() }
+    @objc private func toggleCloseUp3() { closeUp3.toggle() }
 
     @objc private func chooseSensitivity(_ sender: NSMenuItem) {
         if let raw = sender.representedObject as? String, let level = SwipeSensitivity(rawValue: raw) {
@@ -263,7 +260,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
         lines.append("")
         lines.append("如果手势偶尔不生效或系统界面同时弹出，请到「系统设置 → 触控板 → 更多手势」：")
-        lines.append("把 App Exposé 改为「关闭」；Mission Control 如需保留，可设为「四指向上轻扫」（本应用只用向下滑）。")
+        lines.append("把 App Exposé 改为「关闭」；Mission Control 如需保留，可设为「四指向上轻扫」（本应用只用三指上下滑和四指下滑）。")
         lines.append("")
         lines.append("横向轻扫切换全屏应用不受影响。")
         alert.informativeText = lines.joined(separator: "\n")

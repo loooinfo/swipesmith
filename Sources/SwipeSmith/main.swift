@@ -28,8 +28,8 @@ if arguments.contains("--diagnose") {
     for line in SystemGestures.summary() { print(line) }
     let config = Preferences.settings()
     print("""
-    config: enabled=\(config.enabled) minimize3=\(config.minimize3) quit4=\(config.quit4) \
-    reloadCorner=\(config.reloadCorner) closeCorner=\(config.closeCorner) \
+    config: enabled=\(config.enabled) minimize3=\(config.minimize3) closeUp3=\(config.closeUp3) \
+    quit4=\(config.quit4) reloadCorner=\(config.reloadCorner) \
     sensitivity=\(config.sensitivity.rawValue)
     """)
     exit(0)

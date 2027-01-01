@@ -36,11 +36,11 @@ enum SystemGestures {
     }
 
     /// Warnings for system gestures that could swallow the app's downward swipes.
-    static func conflicts(minimize3: Bool, quit4: Bool) -> [String] {
+    static func conflicts(minimize3: Bool, closeUp3: Bool, quit4: Bool) -> [String] {
         let report = report()
         var warnings: [String] = []
-        if minimize3 && report.threeFingerVertical {
-            warnings.append("系统「三指垂直滑动」已开启，可能抢占三指下滑（最小化）。")
+        if (minimize3 || closeUp3) && report.threeFingerVertical {
+            warnings.append("系统「三指垂直滑动」已开启，可能抢占三指上/下滑（关闭 / 最小化）。")
         }
         if quit4 && report.fourFingerVertical {
             warnings.append("系统「四指垂直滑动」已开启，可能抢占四指下滑（退出应用）。")

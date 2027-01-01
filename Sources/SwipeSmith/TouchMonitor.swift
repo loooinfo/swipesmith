@@ -74,8 +74,9 @@ private func touchCallback(
 
 enum TouchMonitor {
     struct Recognizers {
-        var three = SwipeRecognizer(fingerCount: 3)
-        var four = SwipeRecognizer(fingerCount: 4)
+        var three = SwipeRecognizer(fingerCount: 3, direction: .down)
+        var threeUp = SwipeRecognizer(fingerCount: 3, direction: .up)
+        var four = SwipeRecognizer(fingerCount: 4, direction: .down)
         var corner = CornerRecognizer()
     }
 
@@ -116,6 +117,7 @@ enum TouchMonitor {
         let config = monitorConfig.withLock { $0 }
         var state = recognizers[key] ?? Recognizers()
         state.three.threshold = config.sensitivity.threshold
+        state.threeUp.threshold = config.sensitivity.threshold
         state.four.threshold = config.sensitivity.threshold
 
         // Single-finger L-shaped strokes: down then right closes (⌘W), right then down reloads
@@ -142,11 +144,21 @@ enum TouchMonitor {
             Log.write("single-finger corner rejected: \(state.corner.lastRejection) | \(state.corner.lastTraceSummary)")
         }
 
-        // Downward swipes: 3 fingers and 4 fingers each have their own recognizer.
+        // Vertical swipes: 3 down (minimize), 3 up (close), 4 down (quit).
+        // Once one fires, ignore the rest of this touch until all fingers lift so a single
+        // motion can never trigger two actions.
+        var consumed = false
         let threeEvent = state.three.feed(points, contacts: contacts, time: time)
+        let threeUpEvent = state.threeUp.feed(points, contacts: contacts, time: time)
         let fourEvent = state.four.feed(points, contacts: contacts, time: time)
-        handleSwipe(threeEvent, fingerCount: 3, config: config, device: key)
-        handleSwipe(fourEvent, fingerCount: 4, config: config, device: key)
+        handleSwipe(threeEvent, fingerCount: 3, direction: .down, config: config, device: key, consumed: &consumed)
+        handleSwipe(threeUpEvent, fingerCount: 3, direction: .up, config: config, device: key, consumed: &consumed)
+        handleSwipe(fourEvent, fingerCount: 4, direction: .down, config: config, device: key, consumed: &consumed)
+        if consumed {
+            state.three.cancel()
+            state.threeUp.cancel()
+            state.four.cancel()
+        }
 
         recognizers[key] = state
     }
@@ -154,9 +166,12 @@ enum TouchMonitor {
     private static func handleSwipe(
         _ event: SwipeRecognizer.Event,
         fingerCount: Int,
+        direction: SwipeRecognizer.Direction,
         config: GestureSettings,
-        device key: Int
+        device key: Int,
+        consumed: inout Bool
     ) {
+        let dir = direction == .down ? "down" : "up"
         switch event {
         case .armed(let delay):
             // Checked when the fingers land: a swipe that closes Mission Control starts while
@@ -166,19 +181,26 @@ enum TouchMonitor {
                 overlayAtStart[key] = overlay
                 if Log.enabled {
                     Log.write(String(
-                        format: "%d-finger swipe armed %.0f ms after first touch, dock=[%@] overlay=%@",
-                        fingerCount, delay * 1000, DockOverlay.describe(), String(overlay)
+                        format: "%d-finger %@ swipe armed %.0f ms after first touch, dock=[%@] overlay=%@",
+                        fingerCount, dir, delay * 1000, DockOverlay.describe(), String(overlay)
                     ))
                 }
             }
         case .late(let delay):
-            Log.write(String(format: "%d-finger swipe ignored: fingers landed %.0f ms apart", fingerCount, delay * 1000))
+            Log.write(String(format: "%d-finger %@ swipe ignored: fingers landed %.0f ms apart", fingerCount, dir, delay * 1000))
         case .fired:
-            guard let action = GestureRouter.action(forSwipeDownFingers: fingerCount, settings: config) else { return }
-            Log.write("\(fingerCount)-finger swipe down detected")
+            guard !consumed else { return }
+            let action: GestureAction?
+            switch direction {
+            case .down: action = GestureRouter.action(forSwipeDownFingers: fingerCount, settings: config)
+            case .up: action = GestureRouter.action(forSwipeUpFingers: fingerCount, settings: config)
+            }
+            guard let action else { return }
+            consumed = true
+            Log.write("\(fingerCount)-finger swipe \(dir) detected")
             fire(action, device: key)
         case .ended(let travel):
-            Log.write(String(format: "%d-finger gesture ended, travel down=%.3f", fingerCount, travel))
+            Log.write(String(format: "%d-finger gesture ended, travel %@=%.3f", fingerCount, dir, travel))
         case .none:
             break
         }
